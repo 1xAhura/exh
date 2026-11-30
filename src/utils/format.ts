@@ -1,7 +1,13 @@
-// Central formatting helpers. Change CURRENCY once to change it everywhere.
-export const CURRENCY = "USD";
+// Central formatting helpers.
 
 export type FormatLocale = "en" | "fa";
+
+/** Displayed currency per UI language. English → USD, Persian → تومان.
+    Change a value here once and the whole app follows. */
+const CURRENCY: Record<FormatLocale, string> = {
+    en: "USD",
+    fa: "تومان",
+};
 
 function numberFormatter(locale: FormatLocale): Intl.NumberFormat {
     return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
@@ -12,10 +18,10 @@ export function formatNumber(value: number, locale: FormatLocale): string {
 }
 
 export function formatMoney(value: number, locale: FormatLocale): string {
-    return `${numberFormatter(locale).format(value)} ${CURRENCY}`;
+    return `${numberFormatter(locale).format(value)} ${CURRENCY[locale]}`;
 }
 
-/** 500 basis points -> "5%" (locale-aware digits). */
+/** 500 basis points -> "5%" (locale-aware digits and percent sign). */
 export function formatPercent(basisPoints: number, locale: FormatLocale): string {
     return new Intl.NumberFormat(locale, {
         style: "percent",
