@@ -3,6 +3,7 @@ use jalali_calendar::JalaliDate;
 use std::{collections::HashMap, sync::Mutex, vec};
 
 mod sample_data;
+mod sample_data_fa;
 
 /// Represents a person who participates in the exhibition's
 /// business operations, such as buying, selling, or owning cars.
@@ -1195,7 +1196,7 @@ fn cancel_consignment_agreement(
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .manage(Mutex::new(sample_data::sample_app_state()))
+        .manage(Mutex::new(sample_data_fa::sample_app_state()))
         .invoke_handler(tauri::generate_handler![
             get_cars,
             get_items,
