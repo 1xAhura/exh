@@ -1,0 +1,232 @@
+import { ArrowRight, FileText, Info, Printer, RefreshCw } from "lucide-react";
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { ContractStatusBadge, CONTRACT_TYPE_LABELS, PaymentMethodBadge, PaymentStatusBadge } from "@/components/common/domain-badges";
+import { CarSummaryCard, PersonSummaryCard } from "@/components/common/summary-cards";
+import { BackendDate, Identifier, MoneyText } from "@/components/common/value-text";
+import { Button } from "@/components/ui/button";
+import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Spinner } from "@/components/ui/spinner";
+import { Table, TBody, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
+import { ErrorState } from "@/components/ui/states";
+import { ContractDocument } from "./contract-document";
+import { useCar } from "@/hooks/use-cars";
+import { useContract, useUpdateContractStatus } from "@/hooks/use-contracts";
+import { usePerson } from "@/hooks/use-people";
+import { useSessionPayment } from "@/hooks/use-payments";
+import { formatTime, toPersianDigits } from "@/utils/format";
+
+/**
+ * Contract detail: composed from get_contract + get_person(s) + get_car, the
+ * exact read commands the backend provides. Payment details come from the
+ * session store (backend has no get_payment); unknown payment ids are shown
+ * as ids only, never fabricated.
+ */
+export function ContractDetailPage() {
+  const params = useParams();
+  const contractId = params.id ? Number(params.id) : null;
+  const navigate = useNavigate();
+  const updateStatus = useUpdateContractStatus();
+
+  const { data: contract, isPending, error, refetch } = useContract(contractId);
+
+  const { data: seller } = usePerson(contract?.seller_id ?? null);
+  const { data: buyer } = usePerson(contract?.buyer_id ?? null);
+  const { data: car } = useCar(contract?.car_id ?? null);
+
+  const [docOpen, setDocOpen] = useState(false);
+
+  if (isPending) {
+    return (
+      <div className="flex justify-center py-16">
+        <Spinner size={24} />
+      </div>
+    );
+  }
+
+  if (error || !contract) {
+    return (
+      <div className="rounded-xl border border-line bg-surface">
+        <ErrorState message={error?.message ?? "قرارداد یافت نشد."} onRetry={() => refetch()} />
+        <div className="flex justify-center pb-6">
+          <Button variant="secondary" onClick={() => navigate("/contracts")}>
+            <ArrowRight size={15} />
+            بازگشت به فهرست قراردادها
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 text-xs text-ink-3">
+            <button onClick={() => navigate("/contracts")} className="inline-flex items-center gap-1 transition-colors hover:text-ink">
+              <ArrowRight size={13} />
+              قراردادها
+            </button>
+            <span>/</span>
+            <span>قرارداد <Identifier value={contract.id} /></span>
+          </div>
+          <div className="mt-2 flex items-center gap-3">
+            <h1 className="text-lg font-bold text-ink">
+              قرارداد {CONTRACT_TYPE_LABELS[contract.contract_type]} — <Identifier value={contract.id} />
+            </h1>
+            <ContractStatusBadge status={contract.status} />
+          </div>
+          <p className="mt-1 text-[13px] text-ink-3">
+            تاریخ قرارداد: <BackendDate iso={contract.date} />
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="icon" onClick={() => refetch()} aria-label="بازخوانی">
+            <RefreshCw size={15} />
+          </Button>
+          <Button variant="secondary" onClick={() => setDocOpen(true)}>
+            <FileText size={15} />
+            متن قرارداد
+          </Button>
+          <Button
+            variant={contract.status === "Paid" ? "secondary" : "primary"}
+            loading={updateStatus.isPending}
+            onClick={() =>
+              updateStatus.mutate({
+                id: contract.id,
+                status: contract.status === "Paid" ? "Unpaid" : "Paid",
+              })
+            }
+          >
+            {contract.status === "Paid" ? "علامت‌گذاری به‌عنوان تسویه‌نشده" : "علامت‌گذاری به‌عنوان تسویه‌شده"}
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card>
+          <CardHeader><CardTitle>فروشنده</CardTitle></CardHeader>
+          <CardBody>
+            {seller ? <PersonSummaryCard person={seller} /> : <Spinner size={18} className="mx-auto" />}
+          </CardBody>
+        </Card>
+        <Card>
+          <CardHeader><CardTitle>خریدار</CardTitle></CardHeader>
+          <CardBody>
+            {buyer ? <PersonSummaryCard person={buyer} /> : <Spinner size={18} className="mx-auto" />}
+          </CardBody>
+        </Card>
+        <Card>
+          <CardHeader><CardTitle>خودرو</CardTitle></CardHeader>
+          <CardBody>
+            {car ? <CarSummaryCard car={car} /> : <Spinner size={18} className="mx-auto" />}
+          </CardBody>
+        </Card>
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-5">
+        <Card className="lg:col-span-2">
+          <CardHeader><CardTitle>اطلاعات قرارداد</CardTitle></CardHeader>
+          <CardBody className="space-y-2.5 text-[13px]">
+            <InfoRow label="مبلغ کل قرارداد" value={<MoneyText amount={contract.price} className="font-semibold text-ink" />} />
+            <InfoRow label="تاریخ قرارداد" value={<BackendDate iso={contract.date} />} />
+            <InfoRow label="تاریخ تحویل" value={contract.delivery_date ? <BackendDate iso={contract.delivery_date} /> : "طبق توافق"} />
+            <InfoRow label="ساعت تحویل" value={contract.delivery_time ? toPersianDigits(formatTime(contract.delivery_time)) : "—"} />
+            <InfoRow label="جریمه انصراف" value={contract.withdrawal_penalty !== null ? <MoneyText amount={contract.withdrawal_penalty} /> : "تعیین نشده"} />
+            <InfoRow label="مهلت مراجعه به دفترخانه" value={contract.document_transfer_deadline_days !== null ? `${toPersianDigits(contract.document_transfer_deadline_days)} روز` : "تعیین نشده"} />
+          </CardBody>
+        </Card>
+
+        <Card className="lg:col-span-3">
+          <CardHeader><CardTitle>پرداخت‌های متصل به قرارداد</CardTitle></CardHeader>
+          <CardBody>
+            <PaymentSection paymentIds={contract.payments} />
+          </CardBody>
+        </Card>
+      </div>
+
+      <Dialog open={docOpen} onOpenChange={setDocOpen}>
+        <DialogContent
+          title="متن قرارداد"
+          description="این متن بر اساس اطلاعات ثبت‌شده قرارداد تولید می‌شود."
+          size="lg"
+          printable
+          bodyClassName="max-h-[70vh]"
+        >
+          <ContractDocument contract={contract} seller={seller ?? null} buyer={buyer ?? null} car={car ?? null} />
+          <div className="sticky bottom-0 -mx-5 -mb-4 flex items-center justify-between gap-3 border-t border-line bg-surface px-5 py-3">
+            <p className="flex items-center gap-1.5 text-xs text-ink-3">
+              <Info size={13} />
+              چاپ از طریق قابلیت چاپ مرورگر/وب‌ویو انجام می‌شود.
+            </p>
+            <Button onClick={() => window.print()}>
+              <Printer size={15} />
+              چاپ
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 border-b border-line pb-2 last:border-b-0">
+      <span className="shrink-0 text-ink-3">{label}</span>
+      <span className="text-end text-ink">{value}</span>
+    </div>
+  );
+}
+
+function PaymentSection({ paymentIds }: { paymentIds: number[] }) {
+  if (paymentIds.length === 0) {
+    return (
+      <p className="rounded-lg bg-surface-2 px-3.5 py-3 text-[13px] leading-6 text-ink-3">
+        برای این قرارداد پرداختی ثبت نشده است. پرداخت‌های جدید را می‌توانید از بخش «پرداخت‌ها» ثبت کنید.
+      </p>
+    );
+  }
+  return (
+    <TableWrap>
+      <Table>
+        <THead>
+          <TR>
+            <TH>شناسه پرداخت</TH>
+            <TH>روش</TH>
+            <TH>مبلغ</TH>
+            <TH>وضعیت</TH>
+            <TH>تاریخ وصول</TH>
+          </TR>
+        </THead>
+        <TBody>
+          {paymentIds.map((id) => (
+            <PaymentRow key={id} id={id} />
+          ))}
+        </TBody>
+      </Table>
+    </TableWrap>
+  );
+}
+
+function PaymentRow({ id }: { id: number }) {
+  const payment = useSessionPayment(id);
+  if (!payment) {
+    return (
+      <TR>
+        <TD><Identifier value={id} /></TD>
+        <TD className="text-ink-3" colSpan={4}>جزئیات این پرداخت در این نشست در دسترس نیست.</TD>
+      </TR>
+    );
+  }
+  return (
+    <TR>
+      <TD><Identifier value={payment.id} /></TD>
+      <TD><PaymentMethodBadge method={payment.method} /></TD>
+      <TD><MoneyText amount={payment.amount} /></TD>
+      <TD><PaymentStatusBadge status={payment.status} /></TD>
+      <TD><BackendDate iso={payment.paid_at} /></TD>
+    </TR>
+  );
+}

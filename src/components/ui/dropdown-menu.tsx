@@ -1,143 +1,62 @@
-import * as React from "react";
-import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
-import { Check, ChevronLeft } from "lucide-react";
-import { cn } from "@/lib/utils";
+import * as DropdownPrimitive from "@radix-ui/react-dropdown-menu";
+import { cn } from "@/utils/cn";
 
-const DropdownMenu = DropdownMenuPrimitive.Root;
-const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
-const DropdownMenuGroup = DropdownMenuPrimitive.Group;
-const DropdownMenuPortal = DropdownMenuPrimitive.Portal;
+export const DropdownMenu = DropdownPrimitive.Root;
+export const DropdownTrigger = DropdownPrimitive.Trigger;
 
-function DropdownMenuContent({
-  className,
-  sideOffset = 6,
-  ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
+interface DropdownContentProps {
+  align?: "start" | "center" | "end";
+  className?: string;
+  children: React.ReactNode;
+}
+
+export function DropdownContent({ align = "start", className, children }: DropdownContentProps) {
   return (
-    <DropdownMenuPrimitive.Portal>
-      <DropdownMenuPrimitive.Content
-        data-slot="dropdown-menu-content"
-        sideOffset={sideOffset}
+    <DropdownPrimitive.Portal>
+      <DropdownPrimitive.Content
+        align={align}
+        sideOffset={6}
         className={cn(
-          "z-50 min-w-44 overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-md",
-          "data-[state=open]:animate-[popover-in_150ms_cubic-bezier(0.16,1,0.3,1)]",
+          "z-50 min-w-[180px] overflow-hidden rounded-xl border border-line bg-surface p-1 shadow-pop",
+          "animate-pop-in focus:outline-none",
           className,
         )}
-        {...props}
-      />
-    </DropdownMenuPrimitive.Portal>
+      >
+        {children}
+      </DropdownPrimitive.Content>
+    </DropdownPrimitive.Portal>
   );
 }
 
-function DropdownMenuItem({
-  className,
-  variant = "default",
-  inset,
-  ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Item> & {
-  variant?: "default" | "destructive";
-  inset?: boolean;
-}) {
-  return (
-    <DropdownMenuPrimitive.Item
-      data-slot="dropdown-menu-item"
-      data-variant={variant}
-      className={cn(
-        "relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none",
-        "focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
-        "data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10",
-        inset && "ps-8",
-        "[&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground data-[variant=destructive]:[&_svg]:text-destructive",
-        className,
-      )}
-      {...props}
-    />
-  );
+interface DropdownItemProps extends DropdownPrimitive.DropdownMenuItemProps {
+  tone?: "default" | "danger";
+  children: React.ReactNode;
 }
 
-function DropdownMenuCheckboxItem({
-  className,
-  children,
-  ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem>) {
+export function DropdownItem({ tone = "default", className, children, ...rest }: DropdownItemProps) {
   return (
-    <DropdownMenuPrimitive.CheckboxItem
-      data-slot="dropdown-menu-checkbox-item"
+    <DropdownPrimitive.Item
       className={cn(
-        "relative flex cursor-default items-center gap-2 rounded-sm py-1.5 pe-8 ps-2 text-sm outline-none select-none",
-        "focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+        "flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] outline-none transition-colors",
+        "data-[highlighted]:bg-surface-2",
+        tone === "danger" ? "text-danger data-[highlighted]:bg-danger-soft" : "text-ink",
         className,
       )}
-      {...props}
+      {...rest}
     >
-      <span className="absolute end-2 flex size-3.5 items-center justify-center">
-        <DropdownMenuPrimitive.ItemIndicator>
-          <Check className="size-4" />
-        </DropdownMenuPrimitive.ItemIndicator>
-      </span>
       {children}
-    </DropdownMenuPrimitive.CheckboxItem>
+    </DropdownPrimitive.Item>
   );
 }
 
-function DropdownMenuLabel({
-  className,
-  ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Label>) {
+export function DropdownLabel({ children }: { children: React.ReactNode }) {
   return (
-    <DropdownMenuPrimitive.Label
-      data-slot="dropdown-menu-label"
-      className={cn("px-2 py-1.5 text-xs text-muted-foreground", className)}
-      {...props}
-    />
+    <DropdownPrimitive.Label className="px-2.5 pt-1.5 pb-1 text-[11px] font-medium text-ink-3">
+      {children}
+    </DropdownPrimitive.Label>
   );
 }
 
-function DropdownMenuSeparator({
-  className,
-  ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Separator>) {
-  return (
-    <DropdownMenuPrimitive.Separator
-      data-slot="dropdown-menu-separator"
-      className={cn("-mx-1 my-1 h-px bg-border", className)}
-      {...props}
-    />
-  );
+export function DropdownSeparator() {
+  return <DropdownPrimitive.Separator className="my-1 h-px bg-line" />;
 }
-
-function DropdownMenuShortcut({
-  className,
-  ...props
-}: React.ComponentProps<"span">) {
-  return (
-    <span
-      data-slot="dropdown-menu-shortcut"
-      className={cn("ms-auto text-xs tracking-widest text-muted-foreground", className)}
-      {...props}
-    />
-  );
-}
-
-/** RTL-friendly submenu chevron (points to the inline-end direction). */
-function DropdownMenuSubChevron() {
-  return (
-    <span className="ms-auto">
-      <ChevronLeft className="size-4" />
-    </span>
-  );
-}
-
-export {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuPortal,
-  DropdownMenuSeparator,
-  DropdownMenuShortcut,
-  DropdownMenuSubChevron,
-  DropdownMenuTrigger,
-};
