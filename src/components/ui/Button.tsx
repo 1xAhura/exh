@@ -1,60 +1,61 @@
-import * as React from "react";
-import { Slot } from "@radix-ui/react-slot";
-import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "@/lib/utils";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { cn } from "@/utils/cn";
+import { Spinner } from "./spinner";
 
-const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 [&_svg]:shrink-0",
-  {
-    variants: {
-      variant: {
-        default:
-          "bg-primary text-primary-foreground shadow-sm hover:bg-primary/92 active:bg-primary/95",
-        secondary:
-          "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        outline:
-          "border border-input bg-card shadow-xs hover:bg-accent hover:text-accent-foreground",
-        ghost: "hover:bg-accent hover:text-accent-foreground",
-        destructive:
-          "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
-        link: "text-primary underline-offset-4 hover:underline",
-      },
-      size: {
-        default: "h-9 px-4 py-2",
-        sm: "h-8 gap-1.5 px-3 text-xs",
-        lg: "h-10 px-6 text-[0.95rem]",
-        icon: "size-9",
-        "icon-sm": "size-8",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-      size: "default",
-    },
-  },
-);
+type Variant = "primary" | "secondary" | "ghost" | "danger" | "soft";
+type Size = "sm" | "md" | "lg" | "icon";
 
-export interface ButtonProps
-  extends React.ComponentProps<"button">,
-    VariantProps<typeof buttonVariants> {
-  asChild?: boolean;
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: Variant;
+  size?: Size;
+  /** Shows a spinner and blocks interaction while a backend call runs. */
+  loading?: boolean;
+  children?: ReactNode;
 }
 
-function Button({
+const variantClasses: Record<Variant, string> = {
+  primary:
+    "bg-brand text-on-brand hover:bg-brand-hover shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] disabled:bg-brand/60",
+  secondary:
+    "bg-surface text-ink border border-line-strong hover:bg-surface-2 disabled:text-ink-3",
+  ghost: "text-ink-2 hover:bg-surface-2 hover:text-ink disabled:text-ink-3",
+  danger: "bg-danger text-white hover:opacity-90 disabled:opacity-60",
+  soft: "bg-brand-soft text-brand-on-soft hover:bg-brand-soft/70 border border-brand-soft-line disabled:text-ink-3",
+};
+
+const sizeClasses: Record<Size, string> = {
+  sm: "h-8 px-3 text-[13px] gap-1.5 rounded-lg",
+  md: "h-9 px-3.5 text-sm gap-2 rounded-lg",
+  lg: "h-10 px-5 text-sm gap-2 rounded-lg",
+  icon: "h-9 w-9 rounded-lg justify-center",
+};
+
+export function Button({
+  variant = "primary",
+  size = "md",
+  loading = false,
   className,
-  variant,
-  size,
-  asChild = false,
-  ...props
+  disabled,
+  children,
+  type,
+  ...rest
 }: ButtonProps) {
-  const Comp = asChild ? Slot : "button";
   return (
-    <Comp
-      data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
-      {...props}
-    />
+    <button
+      type={type ?? "button"}
+      disabled={disabled || loading}
+      className={cn(
+        "inline-flex items-center font-medium transition-colors duration-150 select-none",
+        "focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-1",
+        "disabled:cursor-not-allowed disabled:opacity-70",
+        variantClasses[variant],
+        sizeClasses[size],
+        className,
+      )}
+      {...rest}
+    >
+      {loading && <Spinner size={14} />}
+      {children}
+    </button>
   );
 }
-
-export { Button, buttonVariants };

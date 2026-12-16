@@ -1,0 +1,70 @@
+/**
+ * Thin wrapper around the Tauri `invoke` bridge.
+ *
+ * Rules:
+ * - Command names are exactly the ones registered in `src-tauri/lib.rs`.
+ * - Argument keys use camelCase, which is what Tauri maps to the Rust
+ *   snake_case parameter names (e.g. `paymentId` -> `payment_id`).
+ * - Backend `Err(String)` rejects arrive here as a string and are converted
+ *   to a `BackendError` carrying a Persian message for the UI layer.
+ */
+
+import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+
+export class BackendError extends Error {
+  /** Raw backend message, kept for developer diagnostics only. */
+  readonly raw: string;
+  /** True when the app runs outside the Tauri shell (e.g. plain browser). */
+  readonly notInTauri: boolean;
+
+  constructor(message: string, raw: string, notInTauri = false) {
+    super(message);
+    this.name = "BackendError";
+    this.raw = raw;
+    this.notInTauri = notInTauri;
+  }
+}
+
+type CommandArgs = Record<string, unknown>;
+
+export async function invoke<T>(command: string, args?: CommandArgs): Promise<T> {
+  try {
+    return await tauriInvoke<T>(command, args ?? {});
+  } catch (raw) {
+    throw toBackendError(raw);
+  }
+}
+
+/** Converts anything the bridge rejects with into a user-presentable error. */
+export function toBackendError(raw: unknown): BackendError {
+  // Outside Tauri, invoke throws because the bridge is unavailable.
+  if (typeof raw === "string" && raw.includes("__TAURI_INTERNALS__")) {
+    return new BackendError("این عملیات فقط درون برنامه دسکتاپ در دسترس است.", String(raw), true);
+  }
+  if (raw instanceof TypeError && String(raw.message).includes("__TAURI_INTERNALS__")) {
+    return new BackendError("این عملیات فقط درون برنامه دسکتاپ در دسترس است.", String(raw.message), true);
+  }
+  if (typeof raw === "string") {
+    return new BackendError(describeRawMessage(raw), raw);
+  }
+  if (raw instanceof Error) {
+    return new BackendError(describeRawMessage(raw.message), raw.message);
+  }
+  return new BackendError("خطای ناشناخته در ارتباط با هسته برنامه", String(raw));
+}
+
+function describeRawMessage(raw: string): string {
+  const patterns: Array<[RegExp, string]> = [
+    [/person #(\d+) not found/, "شخصی با شناسه «$1» یافت نشد"],
+    [/car #(\d+) not found/, "خودرویی با شناسه «$1» یافت نشد"],
+    [/contract #(\d+) not found/, "قراردادی با شناسه «$1» یافت نشد"],
+    [/payment #(\d+) not found/, "پرداختی با شناسه «$1» یافت نشد"],
+    [/Failed to (fetch|serialize|deserialize)/, "خطا در تبادل داده با هسته برنامه"],
+  ];
+  for (const [re, message] of patterns) {
+    if (re.test(raw)) return raw.replace(re, message);
+  }
+  // Fallback: short, non-technical wording. The raw text stays on the
+  // BackendError for developer diagnostics (never shown in the UI).
+  return "انجام عملیات با خطا مواجه شد. لطفاً دوباره تلاش کنید.";
+}

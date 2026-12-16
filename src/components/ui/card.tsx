@@ -1,106 +1,38 @@
-import * as React from "react";
-import { cn } from "@/lib/utils";
+import type { HTMLAttributes, ReactNode } from "react";
+import { cn } from "@/utils/cn";
 
-function Card({ className, ...props }: React.ComponentProps<"div">) {
+/**
+ * Card: the standard raised container. The default is a bordered surface
+ * with a hairline shadow; `interactive` adds hover affordance.
+ */
+interface CardProps extends HTMLAttributes<HTMLDivElement> {
+  interactive?: boolean;
+  children: ReactNode;
+}
+
+export function Card({ interactive, className, children, ...rest }: CardProps) {
   return (
     <div
-      data-slot="card"
       className={cn(
-        "flex flex-col rounded-lg border bg-card text-card-foreground shadow-xs",
+        "rounded-xl border border-line bg-surface shadow-card",
+        interactive && "transition-colors duration-150 hover:border-line-strong",
         className,
       )}
-      {...props}
-    />
+      {...rest}
+    >
+      {children}
+    </div>
   );
 }
 
-function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="card-header"
-      className={cn("flex flex-col gap-1 px-5 pt-5", className)}
-      {...props}
-    />
-  );
+export function CardHeader({ className, children }: { className?: string; children: ReactNode }) {
+  return <div className={cn("flex items-center justify-between gap-3 border-b border-line px-4 py-3", className)}>{children}</div>;
 }
 
-function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="card-title"
-      className={cn("text-base font-semibold leading-tight", className)}
-      {...props}
-    />
-  );
+export function CardTitle({ className, children }: { className?: string; children: ReactNode }) {
+  return <h2 className={cn("text-sm font-semibold text-ink", className)}>{children}</h2>;
 }
 
-function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="card-description"
-      className={cn("text-sm text-muted-foreground", className)}
-      {...props}
-    />
-  );
+export function CardBody({ className, children }: { className?: string; children: ReactNode }) {
+  return <div className={cn("px-4 py-4", className)}>{children}</div>;
 }
-
-function CardAction({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="card-action"
-      className={cn("flex items-center gap-2", className)}
-      {...props}
-    />
-  );
-}
-
-function CardContent({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="card-content"
-      className={cn("px-5 pb-5 pt-3", className)}
-      {...props}
-    />
-  );
-}
-
-function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="card-footer"
-      className={cn(
-        "flex items-center gap-2 border-t px-5 py-3 [.border-t]:pt-3",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-/** Header row that places its action on the inline-end side. */
-function CardHeaderRow({
-  className,
-  ...props
-}: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="card-header-row"
-      className={cn(
-        "flex flex-wrap items-center justify-between gap-3 px-5 pt-5",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-export {
-  Card,
-  CardHeader,
-  CardHeaderRow,
-  CardTitle,
-  CardDescription,
-  CardAction,
-  CardContent,
-  CardFooter,
-};

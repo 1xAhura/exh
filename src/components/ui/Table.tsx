@@ -1,95 +1,90 @@
-import * as React from "react";
-import { cn } from "@/lib/utils";
+import type { ReactNode } from "react";
+import { cn } from "@/utils/cn";
 
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+/**
+ * Table primitives. Tables live inside an overflow container so wide tables
+ * scroll inside their card instead of stretching the page.
+ */
+export function TableWrap({ className, children }: { className?: string; children: ReactNode }) {
+  return <div className={cn("overflow-x-auto", className)}>{children}</div>;
+}
+
+interface TableProps {
+  className?: string;
+  children: ReactNode;
+}
+
+export function Table({ className, children }: TableProps) {
   return (
-    <div data-slot="table-container" className="relative w-full overflow-x-auto">
-      <table
-        data-slot="table"
-        className={cn("w-full caption-bottom text-sm", className)}
-        {...props}
-      />
-    </div>
+    <table className={cn("w-full border-collapse text-sm", className)}>{children}</table>
   );
 }
 
-function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
-  return <thead data-slot="table-header" className={cn("[&_tr]:border-b", className)} {...props} />;
+export function THead({ children }: { children: ReactNode }) {
+  return <thead className="bg-surface-2 text-xs text-ink-3">{children}</thead>;
 }
 
-function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
-  return (
-    <tbody
-      data-slot="table-body"
-      className={cn("[&_tr:last-child]:border-0", className)}
-      {...props}
-    />
-  );
+export function TBody({ children }: { children: ReactNode }) {
+  return <tbody>{children}</tbody>;
 }
 
-function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
-  return (
-    <tfoot
-      data-slot="table-footer"
-      className={cn("border-t bg-muted/50 font-medium [&>tr]:last:border-b-0", className)}
-      {...props}
-    />
-  );
+interface RowProps {
+  className?: string;
+  children: ReactNode;
+  onClick?: () => void;
+  title?: string;
 }
 
-function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
+export function TR({ className, children, onClick, title }: RowProps) {
   return (
     <tr
-      data-slot="table-row"
+      onClick={onClick}
+      title={title}
       className={cn(
-        "border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted",
+        "border-b border-line last:border-b-0",
+        onClick && "cursor-pointer transition-colors hover:bg-surface-2/70",
         className,
       )}
-      {...props}
-    />
+    >
+      {children}
+    </tr>
   );
 }
 
-function TableHead({ className, ...props }: React.ComponentProps<"th">) {
+interface CellProps {
+  className?: string;
+  children: ReactNode;
+  align?: "start" | "center" | "end";
+  colSpan?: number;
+}
+
+function alignClass(align: CellProps["align"]): string {
+  if (align === "center") return "text-center";
+  if (align === "end") return "text-end";
+  return "text-start";
+}
+
+export function TH({ className, children, align, colSpan }: CellProps) {
+  return <th colSpan={colSpan} className={cn("px-4 py-2.5 font-medium whitespace-nowrap", alignClass(align), className)}>{children}</th>;
+}
+
+export function TD({ className, children, align, colSpan }: CellProps) {
+  return <td colSpan={colSpan} className={cn("px-4 py-3 text-ink-2", alignClass(align), className)}>{children}</td>;
+}
+
+/** Loading placeholder rows used while queries resolve. */
+export function TableSkeleton({ rows = 4, cols = 5 }: { rows?: number; cols?: number }) {
   return (
-    <th
-      data-slot="table-head"
-      className={cn(
-        "h-10 whitespace-nowrap px-3 text-start align-middle text-xs font-semibold text-muted-foreground",
-        className,
-      )}
-      {...props}
-    />
+    <TBody>
+      {Array.from({ length: rows }).map((_, r) => (
+        <TR key={r}>
+          {Array.from({ length: cols }).map((__, c) => (
+            <TD key={c}>
+              <div className="h-3.5 animate-pulse rounded bg-surface-2" style={{ width: `${55 + ((r * 13 + c * 29) % 40)}%` }} />
+            </TD>
+          ))}
+        </TR>
+      ))}
+    </TBody>
   );
 }
-
-function TableCell({ className, ...props }: React.ComponentProps<"td">) {
-  return (
-    <td
-      data-slot="table-cell"
-      className={cn("px-3 py-2.5 align-middle", className)}
-      {...props}
-    />
-  );
-}
-
-function TableCaption({ className, ...props }: React.ComponentProps<"caption">) {
-  return (
-    <caption
-      data-slot="table-caption"
-      className={cn("mt-4 text-xs text-muted-foreground", className)}
-      {...props}
-    />
-  );
-}
-
-export {
-  Table,
-  TableHeader,
-  TableBody,
-  TableFooter,
-  TableHead,
-  TableRow,
-  TableCell,
-  TableCaption,
-};

@@ -1,30 +1,53 @@
 /*
- * Typography foundation.
+ * Vazirmatn font wiring.
  *
- * The primary typeface is Vazirmatn. It is NOT bundled inside `src`; it comes from
- * the `@fontsource-variable/vazirmatn` package which is already present in the
- * project's package.json. `main.tsx` imports it like this:
+ * The application expects the Vazirmatn font files to be placed in
+ * `src/assets/fonts/` (see assets/fonts/README.md). Until the files are
+ * added, the app falls back to system fonts and these @font-face rules
+ * simply resolve to nothing.
  *
- *     import "@fontsource-variable/vazirmatn";
+ * Preferred (single variable font, weights 100-900):
+ *   src/assets/fonts/Vazirmatn[wght].woff2
  *
- * The variable package registers the family name "Vazirmatn Variable".
- * The static `@fontsource/vazirmatn` package (also installed) registers
- * "Vazirmatn" with discrete weights and can be used instead if preferred:
- *
- *     import "@fontsource/vazirmatn/400.css";
- *     import "@fontsource/vazirmatn/500.css";
- *     import "@fontsource/vazirmatn/700.css";
- *
- * If the team later decides to ship local .woff2 files, place them in
- * `src/assets/fonts/` and register them here, for example:
- *
- *   @font-face {
- *     font-family: "Vazirmatn";
- *     src: url("../assets/fonts/Vazirmatn-Regular.woff2") format("woff2");
- *     font-weight: 400;
- *     font-display: swap;
- *   }
- *
- * The full font stack (including fallbacks) is declared in `globals.css`
- * through the Tailwind `--font-sans` token.
+ * If only static weights are available, comment the variable block below and
+ * uncomment the static block.
  */
+
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("../assets/fonts/Vazirmatn[wght].woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/*
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("../assets/fonts/Vazirmatn-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("../assets/fonts/Vazirmatn-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("../assets/fonts/Vazirmatn-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("../assets/fonts/Vazirmatn-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+*/

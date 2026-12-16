@@ -1,0 +1,505 @@
+import { ArrowLeft, ArrowRight, CheckCircle2, CircleDashed, Plus, Trash2, Pencil } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { CONTRACT_TYPE_LABELS, methodIcon, METHOD_LABELS, PaymentStatusBadge } from "@/components/common/domain-badges";
+import { CarSummaryCard, PersonSummaryCard } from "@/components/common/summary-cards";
+import { MoneyText } from "@/components/common/value-text";
+import { JalaliDatePicker, TimeInput } from "@/components/ui/date-picker";
+import { Button } from "@/components/ui/button";
+import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { PageHeader } from "@/components/ui/page-header";
+import { RialInput } from "@/components/ui/rial-input";
+import { Spinner } from "@/components/ui/spinner";
+import { CarPicker, PersonPicker } from "./pickers";
+import { computeTotals } from "./contract-financials";
+import { PaymentDraftDialog } from "@/features/payments/payment-draft-dialog";
+import { toCreatePayment, type PaymentDraft } from "@/features/payments/payment-draft";
+import { createPayment } from "@/services/tauri/payments.service";
+import { useKnownCars } from "@/hooks/use-cars";
+import { useKnownPeople } from "@/hooks/use-people";
+import { useCreateContract } from "@/hooks/use-contracts";
+import { useSessionStore } from "@/stores/session-store";
+import { toastError } from "@/stores/toast-store";
+import { formatRial, toPersianDigits } from "@/utils/format";
+import { sumAmounts } from "@/utils/integer";
+import { cn } from "@/utils/cn";
+import type { ContractStatus, ContractType, CreateContract, StagedMethodTag } from "@/types/domain";
+
+const STEPS = ["طرفین قرارداد", "خودرو و زمان", "مالی و پرداخت‌ها", "بازبینی و ثبت"] as const;
+
+interface StagedPayment {
+  draft: PaymentDraft;
+  /** Assigned by the backend on a previous submit attempt (retry-safe). */
+  backendId?: number;
+}
+
+/**
+ * Contract creation wizard: four focused steps instead of one long form.
+ * On submit, staged payments are created first (create_payment), then the
+ * contract references their ids (create_contract). If a payment was already
+ * created in a failed attempt, its id is reused so retries never duplicate.
+ */
+export function NewContractPage() {
+  const navigate = useNavigate();
+  const createContract = useCreateContract((id) => navigate(`/contracts/${id}`));
+  const addPayment = useSessionStore((s) => s.addPayment);
+
+  const people = useKnownPeople();
+  const cars = useKnownCars();
+
+  const [step, setStep] = useState(0);
+  const [buyerId, setBuyerId] = useState<number | null>(null);
+  const [sellerId, setSellerId] = useState<number | null>(null);
+  const [carId, setCarId] = useState<number | null>(null);
+  const [contractType, setContractType] = useState<ContractType>("Purchase");
+  const [date, setDate] = useState<string | null>(null);
+  const [deliveryDate, setDeliveryDate] = useState<string | null>(null);
+  const [deliveryTime, setDeliveryTime] = useState<string | null>(null);
+  const [price, setPrice] = useState("");
+  const [withdrawalPenalty, setWithdrawalPenalty] = useState("");
+  const [deadlineDays, setDeadlineDays] = useState("");
+  const [status, setStatus] = useState<ContractStatus>("Unpaid");
+  const [staged, setStaged] = useState<StagedPayment[]>([]);
+  const [draftOpen, setDraftOpen] = useState(false);
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [stepError, setStepError] = useState<string | null>(null);
+  /** Maps staged payment uid -> backend id across submit retries. */
+  const createdIdsRef = useRef<Map<string, number>>(new Map());
+
+  const buyer = buyerId && buyerId > 0 ? people.find((p) => p.id === buyerId) : undefined;
+  const seller = sellerId && sellerId > 0 ? people.find((p) => p.id === sellerId) : undefined;
+  const car = carId && carId > 0 ? cars.find((c) => c.id === carId) : undefined;
+
+  const totals = useMemo(() => {
+    const priceValue = price === "" ? 0 : Number(price);
+    const safePrice = Number.isSafeInteger(priceValue) && priceValue > 0 ? priceValue : 0;
+    const committed = sumAmounts(
+      staged.filter((s) => s.draft.status !== "Cancelled").map((s) => Number(s.draft.amount)),
+    );
+    const collected = sumAmounts(staged.filter((s) => s.draft.status === "Completed").map((s) => Number(s.draft.amount)));
+    const pending = sumAmounts(staged.filter((s) => s.draft.status === "Pending").map((s) => Number(s.draft.amount)));
+    const remaining = safePrice === 0 ? 0 : computeTotals(safePrice, staged.map((s) => ({ amount: Number(s.draft.amount), status: s.draft.status }))).remaining;
+    return { priceValue: safePrice, committed, collected, pending, remaining, overpaid: remaining < 0 };
+  }, [price, staged]);
+
+  function validateStep(index: number): string | null {
+    if (index === 0) {
+      if (!buyer || !seller) return "خریدار و فروشنده را انتخاب یا تأیید کنید.";
+      if (buyerId === sellerId) return "خریدار و فروشنده نمی‌توانند یک شخص باشند.";
+    }
+    if (index === 1) {
+      if (!car) return "خودروی مورد معامله را انتخاب یا تأیید کنید.";
+      if (!date) return "تاریخ قرارداد را انتخاب کنید.";
+    }
+    if (index === 2) {
+      const priceValue = Number(price);
+      if (price === "" || !Number.isSafeInteger(priceValue) || priceValue <= 0) {
+        return "مبلغ کل قرارداد را به ریال و به‌صورت عدد صحیح وارد کنید.";
+      }
+    }
+    return null;
+  }
+
+  function goNext() {
+    const error = validateStep(step);
+    setStepError(error);
+    if (error) return;
+    setStep((s) => Math.min(s + 1, STEPS.length - 1));
+  }
+
+  function goBack() {
+    setStepError(null);
+    setStep((s) => Math.max(s - 1, 0));
+  }
+
+  function jumpTo(index: number) {
+    // Only allow going back to completed steps.
+    if (index < step) {
+      setStepError(null);
+      setStep(index);
+    }
+  }
+
+  async function submit() {
+    if (createContract.isPending) return;
+    // Step 3 validation once more (user might reach step 4 then edit nothing).
+    for (let i = 0; i < 3; i++) {
+      const error = validateStep(i);
+      if (error) {
+        setStepError(error);
+        setStep(i);
+        return;
+      }
+    }
+    setStepError(null);
+    try {
+      // 1) Ensure every staged payment exists in the backend; reuse ids from
+      //    previous attempts to avoid duplicates.
+      const paymentIds: number[] = [];
+      for (const item of staged) {
+        let id = createdIdsRef.current.get(item.draft.uid) ?? item.backendId;
+        if (id === undefined) {
+          const payload = toCreatePayment(item.draft);
+          id = await createPayment(payload);
+          createdIdsRef.current.set(item.draft.uid, id);
+          addPayment({ id, ...payload });
+        }
+        paymentIds.push(id);
+      }
+
+      // 2) Create the contract referencing those payment ids.
+      const payload: CreateContract = {
+        buyer_id: buyerId as number,
+        seller_id: sellerId as number,
+        car_id: carId as number,
+        contract_type: contractType,
+        date: date as string,
+        price: Number(price),
+        payments: paymentIds,
+        status,
+        delivery_date: deliveryDate,
+        delivery_time: deliveryTime,
+        withdrawal_penalty: withdrawalPenalty === "" ? null : Number(withdrawalPenalty),
+        document_transfer_deadline_days: deadlineDays === "" ? null : Number(deadlineDays),
+      };
+      createContract.mutate(payload);
+    } catch (error) {
+      toastError("ثبت پرداخت‌ها ناموفق بود", (error as Error).message);
+    }
+  }
+
+  function addDraft(draft: PaymentDraft) {
+    setStaged((prev) => {
+      if (editingIndex !== null) {
+        const next = [...prev];
+        next[editingIndex] = { draft, backendId: next[editingIndex].backendId };
+        return next;
+      }
+      return [...prev, { draft }];
+    });
+    setEditingIndex(null);
+  }
+
+  const submitting = createContract.isPending;
+
+  return (
+    <>
+      <PageHeader
+        title="ثبت قرارداد جدید"
+        description="قرارداد در چهار گام ثبت می‌شود؛ پرداخت‌ها پیش از قرارداد در هسته برنامه ثبت و شناسه آن‌ها به قرارداد متصل می‌شود."
+        actions={<Button variant="secondary" onClick={() => navigate("/contracts")}>بازگشت به فهرست</Button>}
+      />
+
+      {/* Stepper */}
+      <div className="mb-5 flex items-center gap-1 rounded-xl border border-line bg-surface p-1.5">
+        {STEPS.map((label, index) => {
+          const isCurrent = index === step;
+          const isDone = index < step;
+          return (
+            <button
+              key={label}
+              onClick={() => jumpTo(index)}
+              disabled={submitting}
+              className={cn(
+                "flex flex-1 items-center justify-center gap-2 rounded-lg px-2 py-2 text-[12.5px] font-medium transition-colors",
+                isCurrent && "bg-brand-soft text-brand-on-soft",
+                !isCurrent && isDone && "text-success hover:bg-surface-2 cursor-pointer",
+                !isCurrent && !isDone && "text-ink-3 hover:bg-surface-2",
+              )}
+            >
+              {isDone ? <CheckCircle2 size={15} /> : <CircleDashed size={15} className={isCurrent ? "text-brand" : ""} />}
+              <span className="hidden md:inline">{label}</span>
+              <span className="md:hidden">{toPersianDigits(index + 1)}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {stepError && (
+        <div className="mb-4 rounded-lg border border-danger-soft bg-danger-soft px-4 py-2.5 text-[13px] text-danger">
+          {stepError}
+        </div>
+      )}
+
+      {/* Step 1: parties */}
+      {step === 0 && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <PersonPicker
+            label="فروشنده"
+            selectedId={sellerId}
+            onSelect={(id) => { setSellerId(id); setStepError(null); }}
+          />
+          <PersonPicker
+            label="خریدار"
+            selectedId={buyerId}
+            onSelect={(id) => { setBuyerId(id); setStepError(null); }}
+          />
+        </div>
+      )}
+
+      {/* Step 2: vehicle + timing */}
+      {step === 1 && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="space-y-4">
+            <CarPicker
+            label="خودروی مورد معامله"
+            selectedId={carId}
+            onSelect={(id) => { setCarId(id); setStepError(null); }}
+          />
+            <Card>
+              <CardHeader><CardTitle>نوع قرارداد</CardTitle></CardHeader>
+              <CardBody className="grid grid-cols-2 gap-2">
+                {(["Purchase", "Sale"] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setContractType(t)}
+                    className={cn(
+                      "rounded-lg border px-3 py-2.5 text-[13px] font-medium transition-colors",
+                      contractType === t
+                        ? "border-brand bg-brand-soft text-brand-on-soft"
+                        : "border-line text-ink-2 hover:border-ink-3/50",
+                    )}
+                  >
+                    {CONTRACT_TYPE_LABELS[t]}
+                  </button>
+                ))}
+              </CardBody>
+            </Card>
+          </div>
+          <Card>
+            <CardHeader><CardTitle>زمان‌بندی</CardTitle></CardHeader>
+            <CardBody className="space-y-4">
+              <Field label="تاریخ قرارداد" required error={undefined} hint="تاریخ تنظیم این قرارداد">
+                <JalaliDatePicker
+                  value={date}
+                  onChange={(iso) => { setDate(iso); setStepError(null); }}
+                  clearable={false}
+                />
+              </Field>
+              <Field label="تاریخ تحویل خودرو (اختیاری)" hint="در صورت توافق، تاریخ تحویل">
+                <JalaliDatePicker value={deliveryDate} onChange={setDeliveryDate} />
+              </Field>
+              <Field label="ساعت تحویل (اختیاری)">
+                <TimeInput value={deliveryTime} onChange={setDeliveryTime} />
+              </Field>
+            </CardBody>
+          </Card>
+        </div>
+      )}
+
+      {/* Step 3: money */}
+      {step === 2 && (
+        <div className="grid gap-4 lg:grid-cols-5">
+          <div className="space-y-4 lg:col-span-3">
+            <Card>
+              <CardHeader><CardTitle>مبالغ قرارداد</CardTitle></CardHeader>
+              <CardBody className="space-y-4">
+                <Field label="مبلغ کل توافق‌شده" required hint={price ? formatRial(Number(price)) : "به ریال"}>
+                  <RialInput value={price} onChange={setPrice} placeholder="مثلاً ۲٬۵۰۰٬۰۰۰٬۰۰۰" />
+                </Field>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="جریمه انصراف (اختیاری)" hint={withdrawalPenalty ? formatRial(Number(withdrawalPenalty)) : "در صورت توافق، به ریال"}>
+                    <RialInput value={withdrawalPenalty} onChange={setWithdrawalPenalty} />
+                  </Field>
+                  <Field label="مهلت مراجعه به دفترخانه (اختیاری)" hint="تعداد روز">
+                    <Input
+                      dir="ltr"
+                      className="text-end"
+                      inputMode="numeric"
+                      placeholder="مثلاً ۱۰"
+                      value={deadlineDays}
+                      onChange={(e) => {
+                        const raw = e.target.value.replace(/\D/g, "").slice(0, 4);
+                        setDeadlineDays(raw);
+                      }}
+                    />
+                  </Field>
+                </div>
+                <Field label="وضعیت قرارداد هنگام ثبت" required>
+                  <div className="grid grid-cols-2 gap-2">
+                    {([
+                      { value: "Unpaid" as ContractStatus, label: "تسویه‌نشده" },
+                      { value: "Paid" as ContractStatus, label: "تسویه‌شده" },
+                    ]).map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={() => setStatus(option.value)}
+                        className={cn(
+                          "rounded-lg border px-3 py-2 text-[13px] font-medium transition-colors",
+                          status === option.value
+                            ? "border-brand bg-brand-soft text-brand-on-soft"
+                            : "border-line text-ink-2 hover:border-ink-3/50",
+                        )}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-xs text-ink-3">
+                    وضعیت را می‌توانید بعداً از صفحه قرارداد تغییر دهید؛ اگر همه مبالغ هنگام ثبت پرداخت شده‌اند «تسویه‌شده» را انتخاب کنید.
+                  </p>
+                </Field>
+              </CardBody>
+            </Card>
+          </div>
+
+          <div className="space-y-4 lg:col-span-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>پرداخت‌های قرارداد</CardTitle>
+                <Button
+                  size="sm"
+                  variant="soft"
+                  onClick={() => { setEditingIndex(null); setDraftOpen(true); }}
+                >
+                  <Plus size={14} />
+                  افزودن پرداخت
+                </Button>
+              </CardHeader>
+              <CardBody className="space-y-2">
+                {staged.length === 0 && (
+                  <p className="rounded-lg bg-surface-2 px-3 py-3 text-xs leading-6 text-ink-3">
+                    هنوز پرداختی ثبت نشده است. می‌توانید پیش‌پرداخت، انتقال بانکی، چک‌های اقساطی یا معاوضه خودرو را این‌جا اضافه کنید؛
+                    همچنین می‌توانید قرارداد را بدون پرداخت ثبت و پرداخت‌ها را بعداً از بخش «پرداخت‌ها» ثبت کنید.
+                  </p>
+                )}
+                {staged.map((item, index) => {
+                  const Icon = methodIcon(item.draft.methodTag as StagedMethodTag);
+                  return (
+                    <div key={item.draft.uid} className="flex items-center gap-2 rounded-lg border border-line px-3 py-2.5">
+                      <Icon size={16} className="shrink-0 text-ink-3" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[13px] font-medium text-ink">
+                          {METHOD_LABELS[item.draft.methodTag as StagedMethodTag]}
+                          {item.backendId !== undefined && <span className="ms-1.5 text-xs font-normal text-success">ثبت‌شده</span>}
+                        </p>
+                        <p className="mt-0.5 text-xs text-ink-3"><MoneyText amount={Number(item.draft.amount)} /></p>
+                      </div>
+                      <PaymentStatusBadge status={item.draft.status} />
+                      <div className="flex items-center">
+                        <button
+                          onClick={() => { setEditingIndex(index); setDraftOpen(true); }}
+                          className="rounded-md p-1.5 text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink"
+                          aria-label="ویرایش پرداخت"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          onClick={() => setStaged((prev) => prev.filter((_, i) => i !== index))}
+                          className="rounded-md p-1.5 text-ink-3 transition-colors hover:bg-danger-soft hover:text-danger"
+                          aria-label="حذف پرداخت"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {staged.length > 0 && (
+                  <div className="mt-3 space-y-1.5 rounded-lg bg-surface-2 px-3.5 py-3 text-[13px]">
+                    <div className="flex justify-between"><span className="text-ink-3">قیمت کل قرارداد</span><span className="font-medium text-ink">{price ? formatRial(Number(price)) : "—"}</span></div>
+                    <div className="flex justify-between"><span className="text-ink-3">جمع پرداخت‌های ثبت‌شده</span><span className="font-medium text-ink">{formatRial(totals.committed)}</span></div>
+                    <div className="flex justify-between"><span className="text-ink-3">مانده باقیمانده</span>
+                      <span className={cn("font-bold", totals.overpaid ? "text-warning" : "text-ink")}>
+                        {totals.priceValue === 0 ? "—" : formatRial(totals.remaining)}
+                      </span>
+                    </div>
+                    {totals.overpaid && totals.priceValue > 0 && (
+                      <p className="text-xs text-warning">جمع پرداخت‌ها از مبلغ کل بیشتر است؛ «مانده» منفی محاسبه شده است.</p>
+                    )}
+                  </div>
+                )}
+              </CardBody>
+            </Card>
+          </div>
+        </div>
+      )}
+
+      {/* Step 4: review + submit */}
+      {step === 3 && (
+        <div className="space-y-4">
+          <Card>
+            <CardHeader><CardTitle>بازبینی قرارداد</CardTitle></CardHeader>
+            <CardBody className="grid gap-4 md:grid-cols-3">
+              {seller ? <div className="space-y-1.5"><p className="text-xs font-medium text-ink-3">فروشنده</p><PersonSummaryCard person={seller} /></div>
+                : <p className="text-[13px] text-danger">فروشنده انتخاب نشده است.</p>}
+              {buyer ? <div className="space-y-1.5"><p className="text-xs font-medium text-ink-3">خریدار</p><PersonSummaryCard person={buyer} /></div>
+                : <p className="text-[13px] text-danger">خریدار انتخاب نشده است.</p>}
+              {car ? <div className="space-y-1.5"><p className="text-xs font-medium text-ink-3">خودرو</p><CarSummaryCard car={car} /></div>
+                : <p className="text-[13px] text-danger">خودرو انتخاب نشده است.</p>}
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardBody className="grid gap-3 text-[13px] sm:grid-cols-2">
+              <Row label="تاریخ قرارداد" value={date ? toPersianDigits(date) : "—"} />
+              <Row label="نوع قرارداد" value={CONTRACT_TYPE_LABELS[contractType]} />
+              <Row label="مبلغ کل" value={<MoneyText amount={totals.priceValue || null} className="font-medium text-ink" />} />
+              <Row label="جمع پرداخت‌ها" value={formatRial(totals.committed)} />
+              <Row label="مانده باقیمانده" value={formatRial(totals.remaining)} />
+              <Row label="جریمه انصراف" value={withdrawalPenalty === "" ? "تعیین نشده" : formatRial(Number(withdrawalPenalty))} />
+              <Row label="مهلت دفترخانه" value={deadlineDays === "" ? "تعیین نشده" : `${toPersianDigits(deadlineDays)} روز`} />
+              <Row label="تاریخ تحویل" value={deliveryDate ? toPersianDigits(deliveryDate) : "تعیین نشده"} />
+              <Row label="ساعت تحویل" value={deliveryTime ? toPersianDigits(deliveryTime.slice(0, 5)) : "تعیین نشده"} />
+              <Row label="وضعیت هنگام ثبت" value={status === "Paid" ? "تسویه‌شده" : "تسویه‌نشده"} />
+            </CardBody>
+          </Card>
+
+          <p className="text-xs leading-6 text-ink-3">
+            با ثبت، ابتدا {toPersianDigits(staged.length)} پرداخت مرحله بالا در هسته برنامه ثبت و سپس قرارداد با شناسه آن‌ها ایجاد می‌شود.
+          </p>
+        </div>
+      )}
+
+      {/* Navigation */}
+      <div className="mt-5 flex items-center justify-between border-t border-line pt-4">
+        <Button variant="secondary" onClick={goBack} disabled={step === 0 || submitting}>
+          <ArrowRight size={15} />
+          قبلی
+        </Button>
+        {step < STEPS.length - 1 ? (
+          <Button onClick={goNext} disabled={submitting}>
+            بعدی
+            <ArrowLeft size={15} />
+          </Button>
+        ) : (
+          <Button onClick={submit} loading={submitting} disabled={submitting}>
+            ثبت قرارداد
+          </Button>
+        )}
+      </div>
+
+      <PaymentDraftDialog
+        open={draftOpen}
+        onOpenChange={(open) => { setDraftOpen(open); if (!open) setEditingIndex(null); }}
+        title={editingIndex !== null ? "ویرایش پرداخت" : "افزودن پرداخت"}
+        submitLabel={editingIndex !== null ? "ذخیره تغییرات" : "افزودن"}
+        initial={editingIndex !== null ? staged[editingIndex]?.draft : undefined}
+        onSubmit={addDraft}
+      />
+
+      {submitting && (
+        <div className="fixed inset-x-0 bottom-6 flex justify-center">
+          <div className="flex items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-[13px] text-ink-2 shadow-pop">
+            <Spinner size={14} />
+            در حال ثبت پرداخت‌ها و قرارداد…
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Row({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 border-b border-line pb-2 last:border-b-0">
+      <span className="shrink-0 text-ink-3">{label}</span>
+      <span className="text-end text-ink">{value}</span>
+    </div>
+  );
+}

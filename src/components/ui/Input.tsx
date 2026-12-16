@@ -1,22 +1,48 @@
-import * as React from "react";
-import { cn } from "@/lib/utils";
+import { forwardRef, type InputHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { cn } from "@/utils/cn";
 
-function Input({ className, type, ...props }: React.ComponentProps<"input">) {
-  return (
-    <input
-      type={type}
-      data-slot="input"
-      className={cn(
-        "flex h-9 w-full min-w-0 rounded-md border border-input bg-card px-3 py-1 text-sm shadow-xs transition-[color,box-shadow] outline-none",
-        "placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground",
-        "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30",
-        "disabled:cursor-not-allowed disabled:opacity-50",
-        "aria-invalid:border-destructive aria-invalid:ring-destructive/25",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
+/**
+ * Text input. `invalid` marks the field-level error state; the base
+ * direction follows the document (RTL) and can be overridden per field for
+ * identifier-style inputs via the `dir` attribute.
+ */
+export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }>(
+  function Input({ className, invalid, ...rest }, ref) {
+    return (
+      <input
+        ref={ref}
+        aria-invalid={invalid || undefined}
+        className={cn(
+          "h-9 w-full rounded-lg border bg-surface px-3 text-sm text-ink placeholder:text-ink-3",
+          "transition-colors duration-150",
+          "focus:outline-none focus:ring-2 focus:ring-brand-ring focus:border-brand",
+          "disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3",
+          invalid ? "border-danger" : "border-line-strong hover:border-ink-3/60",
+          className,
+        )}
+        {...rest}
+      />
+    );
+  },
+);
 
-export { Input };
+export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement> & { invalid?: boolean }>(
+  function Textarea({ className, invalid, rows = 3, ...rest }, ref) {
+    return (
+      <textarea
+        ref={ref}
+        rows={rows}
+        aria-invalid={invalid || undefined}
+        className={cn(
+          "w-full rounded-lg border bg-surface px-3 py-2 text-sm leading-6 text-ink placeholder:text-ink-3",
+          "transition-colors duration-150",
+          "focus:outline-none focus:ring-2 focus:ring-brand-ring focus:border-brand",
+          "disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3",
+          invalid ? "border-danger" : "border-line-strong hover:border-ink-3/60",
+          className,
+        )}
+        {...rest}
+      />
+    );
+  },
+);

@@ -1,0 +1,129 @@
+/**
+ * Domain types mirroring the Rust structs in `src-tauri/lib.rs`.
+ *
+ * Serialization notes (must stay in sync with the backend):
+ * - Rust struct fields are serialized with their original snake_case names
+ *   (no `#[serde(rename_all)]` is used on the backend).
+ * - `NaiveDate` serializes as "YYYY-MM-DD" and `NaiveTime` as "HH:MM:SS".
+ * - Rust enums serialize externally tagged: unit variants become plain
+ *   strings ("Cash", "Pending", "Purchase", ...) and data-carrying variants
+ *   become objects like { BankTransfer: {...} } or { CarExchange: { car_id } }.
+ * - Tauri command arguments are addressed with camelCase keys on the JS side
+ *   (e.g. `payment_id` -> `paymentId`).
+ */
+
+/** ISO date string "YYYY-MM-DD" (chrono NaiveDate). */
+export type ISODate = string;
+/** ISO time string "HH:MM:SS" (chrono NaiveTime). */
+export type ISOTime = string;
+
+/** Exact mirror of the Rust `Person` struct. */
+export interface Person {
+  id: number;
+  name: string | null;
+  father_name: string | null;
+  national_id: string | null;
+  place_of_issue: string | null;
+  address: string | null;
+  phone_number: string | null;
+}
+
+/** Exact mirror of the Rust `CreatePerson` struct. */
+export type CreatePerson = Omit<Person, "id">;
+
+/** Exact mirror of the Rust `Car` struct. */
+export interface Car {
+  id: number;
+  vehicle_type: string | null;
+  police_registration_number: string | null;
+  engine_number: string | null;
+  chassis_number: string | null;
+  production_year: string | null;
+  color: string | null;
+  license_plate: string | null;
+}
+
+/** Exact mirror of the Rust `CreateCar` struct. */
+export type CreateCar = Omit<Car, "id">;
+
+/** Exact mirror of the Rust `BankTransfer` struct (payload of a transfer payment). */
+export interface BankTransfer {
+  id: number;
+  source_iban: string;
+  source_account_holder_name: string;
+  destination_iban: string;
+  destination_account_holder_name: string;
+  amount: number;
+  date: ISODate;
+}
+
+/** Exact mirror of the Rust `InstallmentCheck` struct (payload of a check payment). */
+export interface InstallmentCheck {
+  id: number;
+  amount: number;
+  payable_to: string;
+  national_id: string;
+  due_date: ISODate;
+}
+
+/** Exact mirror of the Rust `PaymentMethod` enum (externally tagged). */
+export type PaymentMethod =
+  | "Cash"
+  | { BankTransfer: BankTransfer }
+  | { Check: InstallmentCheck }
+  | { CarExchange: { car_id: number } };
+
+/** Exact mirror of the Rust `PaymentStatus` enum. */
+export type PaymentStatus = "Pending" | "Completed" | "Cancelled";
+
+/** Exact mirror of the Rust `Payment` struct. */
+export interface Payment {
+  id: number;
+  amount: number;
+  method: PaymentMethod;
+  paid_at: ISODate | null;
+  status: PaymentStatus;
+}
+
+/** Exact mirror of the Rust `CreatePayment` struct. */
+export type CreatePayment = Omit<Payment, "id">;
+
+/** Exact mirror of the Rust `ContractType` enum. */
+export type ContractType = "Purchase" | "Sale";
+
+/** Exact mirror of the Rust `ContractStatus` enum. */
+export type ContractStatus = "Paid" | "Unpaid";
+
+/** Exact mirror of the Rust `Contract` struct. */
+export interface Contract {
+  id: number;
+  buyer_id: number;
+  seller_id: number;
+  car_id: number;
+  contract_type: ContractType;
+  date: ISODate;
+  price: number;
+  payments: number[];
+  status: ContractStatus;
+  delivery_date: ISODate | null;
+  delivery_time: ISOTime | null;
+  withdrawal_penalty: number | null;
+  document_transfer_deadline_days: number | null;
+}
+
+/** Exact mirror of the Rust `CreateContract` struct. */
+export type CreateContract = Omit<Contract, "id">;
+
+/** Exact mirror of the Rust `ContractSummary` struct. */
+export interface ContractSummary {
+  id: number;
+  seller_name: string | null;
+  buyer_name: string | null;
+  vehicle_type: string | null;
+  price: number;
+  status: ContractStatus;
+  date: ISODate;
+}
+
+/** Discriminator tag stored next to a payment staged inside the new-contract wizard. */
+export type StagedMethodTag = "Cash" | "BankTransfer" | "Check" | "CarExchange";

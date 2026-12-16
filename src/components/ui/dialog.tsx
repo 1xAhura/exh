@@ -1,117 +1,90 @@
-import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
-import { cn } from "@/lib/utils";
+import type { ReactNode } from "react";
+import { cn } from "@/utils/cn";
 
-const Dialog = DialogPrimitive.Root;
-const DialogTrigger = DialogPrimitive.Trigger;
-const DialogPortal = DialogPrimitive.Portal;
-const DialogClose = DialogPrimitive.Close;
+/**
+ * Modal dialog built on Radix Dialog (focus trap, escape, aria wiring).
+ * Sizes: sm (420px) for confirmations, md (560px) for forms, lg (760px) for
+ * document views. Content slides/fades subtly via data-state animations.
+ */
 
-function DialogOverlay({
-  className,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
-  return (
-    <DialogPrimitive.Overlay
-      data-slot="dialog-overlay"
-      className={cn(
-        "fixed inset-0 z-50 bg-black/55",
-        "data-[state=open]:animate-[overlay-in_160ms_cubic-bezier(0.16,1,0.3,1)]",
-        "data-[state=closed]:animate-[overlay-out_130ms_ease-in]",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
+type Size = "sm" | "md" | "lg";
 
-function DialogContent({
-  className,
-  children,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content>) {
-  return (
-    <DialogPortal>
-      <DialogOverlay />
-      <DialogPrimitive.Content
-        data-slot="dialog-content"
-        className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-lg border bg-card p-6 shadow-lg",
-          "data-[state=open]:animate-[content-in_180ms_cubic-bezier(0.16,1,0.3,1)]",
-          "data-[state=closed]:animate-[content-out_140ms_ease-in]",
-          className,
-        )}
-        {...props}
-      >
-        {children}
-        <DialogPrimitive.Close className="absolute top-4 end-4 rounded-sm opacity-60 transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:pointer-events-none">
-          <X className="size-4" />
-          <span className="sr-only">بستن</span>
-        </DialogPrimitive.Close>
-      </DialogPrimitive.Content>
-    </DialogPortal>
-  );
-}
-
-function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="dialog-header"
-      className={cn("flex flex-col gap-1.5 text-start", className)}
-      {...props}
-    />
-  );
-}
-
-function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="dialog-footer"
-      className={cn(
-        "flex flex-col-reverse gap-2 sm:flex-row sm:justify-start",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-function DialogTitle({
-  className,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Title>) {
-  return (
-    <DialogPrimitive.Title
-      data-slot="dialog-title"
-      className={cn("text-lg font-semibold leading-tight", className)}
-      {...props}
-    />
-  );
-}
-
-function DialogDescription({
-  className,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Description>) {
-  return (
-    <DialogPrimitive.Description
-      data-slot="dialog-description"
-      className={cn("text-sm text-muted-foreground", className)}
-      {...props}
-    />
-  );
-}
-
-export {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogOverlay,
-  DialogPortal,
-  DialogTitle,
-  DialogTrigger,
+const sizeClasses: Record<Size, string> = {
+  sm: "max-w-[420px]",
+  md: "max-w-[560px]",
+  lg: "max-w-[760px]",
 };
+
+interface DialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+}
+
+export function Dialog({ open, onOpenChange, children }: DialogProps) {
+  return (
+    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+      {children}
+    </DialogPrimitive.Root>
+  );
+}
+
+interface DialogContentProps {
+  title: string;
+  description?: string;
+  size?: Size;
+  /** Adds .print-area so the open dialog is the only printed element. */
+  printable?: boolean;
+  hideClose?: boolean;
+  bodyClassName?: string;
+  children: ReactNode;
+}
+
+export function DialogContent({
+  title,
+  description,
+  size = "md",
+  printable = false,
+  hideClose = false,
+  bodyClassName,
+  children,
+}: DialogContentProps) {
+  return (
+    <DialogPrimitive.Portal>
+      <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-black/45 animate-fade-in" />
+      <DialogPrimitive.Content
+        className={cn(
+          "fixed top-1/2 left-1/2 z-50 flex max-h-[86vh] w-[calc(100vw-2.5rem)] -translate-x-1/2 -translate-y-1/2 flex-col",
+          "rounded-xl border border-line bg-surface shadow-pop animate-pop-in focus:outline-none",
+          sizeClasses[size],
+          printable && "print-area",
+        )}
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-3.5">
+          <div>
+            <DialogPrimitive.Title className="text-sm font-semibold text-ink">{title}</DialogPrimitive.Title>
+            {description && (
+              <DialogPrimitive.Description className="mt-1 text-xs text-ink-2">
+                {description}
+              </DialogPrimitive.Description>
+            )}
+          </div>
+          {!hideClose && (
+            <DialogPrimitive.Close
+              className="rounded-md p-1 text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink"
+              aria-label="بستن"
+            >
+              <X size={16} />
+            </DialogPrimitive.Close>
+          )}
+        </div>
+        <div className={cn("flex-1 overflow-y-auto px-5 py-4", bodyClassName)}>{children}</div>
+      </DialogPrimitive.Content>
+    </DialogPrimitive.Portal>
+  );
+}
+
+/** Radix exports needed by callers that compose custom footers. */
+export const DialogClose = DialogPrimitive.Close;
