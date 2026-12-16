@@ -1,68 +1,60 @@
-import { forwardRef } from "react";
-import type { ButtonHTMLAttributes } from "react";
-import type { LucideIcon } from "lucide-react";
+import * as React from "react";
+import { Slot } from "@radix-ui/react-slot";
+import { cva, type VariantProps } from "class-variance-authority";
+import { cn } from "@/lib/utils";
 
-export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
-export type ButtonSize = "sm" | "md";
+const buttonVariants = cva(
+  "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 [&_svg]:shrink-0",
+  {
+    variants: {
+      variant: {
+        default:
+          "bg-primary text-primary-foreground shadow-sm hover:bg-primary/92 active:bg-primary/95",
+        secondary:
+          "bg-secondary text-secondary-foreground hover:bg-secondary/80",
+        outline:
+          "border border-input bg-card shadow-xs hover:bg-accent hover:text-accent-foreground",
+        ghost: "hover:bg-accent hover:text-accent-foreground",
+        destructive:
+          "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
+        link: "text-primary underline-offset-4 hover:underline",
+      },
+      size: {
+        default: "h-9 px-4 py-2",
+        sm: "h-8 gap-1.5 px-3 text-xs",
+        lg: "h-10 px-6 text-[0.95rem]",
+        icon: "size-9",
+        "icon-sm": "size-8",
+      },
+    },
+    defaultVariants: {
+      variant: "default",
+      size: "default",
+    },
+  },
+);
 
-const VARIANT: Record<ButtonVariant, string> = {
-    primary: "bg-primary text-white hover:bg-primary-hover focus-visible:ring-primary/40",
-    secondary:
-        "border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50 focus-visible:ring-zinc-400/40",
-    danger: "bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-400/40",
-    ghost: "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:ring-zinc-400/40",
-};
-
-const SIZE: Record<ButtonSize, string> = {
-    sm: "h-8 gap-1.5 px-2.5 text-xs",
-    md: "h-9 gap-2 px-3.5 text-sm",
-};
-
-interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-    variant?: ButtonVariant;
-    size?: ButtonSize;
+export interface ButtonProps
+  extends React.ComponentProps<"button">,
+    VariantProps<typeof buttonVariants> {
+  asChild?: boolean;
 }
 
-export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-    { variant = "primary", size = "md", type = "button", className = "", children, ...rest },
-    ref,
-) {
-    return (
-        <button
-            ref={ref}
-            type={type}
-            className={`inline-flex shrink-0 items-center justify-center rounded-md font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 ${VARIANT[variant]} ${SIZE[size]} ${className}`}
-            {...rest}
-        >
-            {children}
-        </button>
-    );
-});
-
-interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-    icon: LucideIcon;
-    label: string;
-    destructive?: boolean;
+function Button({
+  className,
+  variant,
+  size,
+  asChild = false,
+  ...props
+}: ButtonProps) {
+  const Comp = asChild ? Slot : "button";
+  return (
+    <Comp
+      data-slot="button"
+      className={cn(buttonVariants({ variant, size, className }))}
+      {...props}
+    />
+  );
 }
 
-export function IconButton({
-    icon: Icon,
-    label,
-    destructive = false,
-    type = "button",
-    className = "",
-    ...rest
-}: IconButtonProps) {
-    return (
-        <button
-            type={type}
-            title={label}
-            aria-label={label}
-            className={`flex h-8 w-8 items-center justify-center rounded-md text-zinc-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/40 disabled:pointer-events-none disabled:opacity-40 ${destructive ? "hover:bg-red-50 hover:text-red-600" : "hover:bg-zinc-100 hover:text-zinc-900"
-                } ${className}`}
-            {...rest}
-        >
-            <Icon size={16} />
-        </button>
-    );
-}
+export { Button, buttonVariants };

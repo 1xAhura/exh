@@ -1,39 +1,22 @@
-import { forwardRef, useId } from "react";
-import type { InputHTMLAttributes } from "react";
+import * as React from "react";
+import { cn } from "@/lib/utils";
 
-interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
-    label?: string;
-    error?: string | null;
-    hint?: string;
+function Input({ className, type, ...props }: React.ComponentProps<"input">) {
+  return (
+    <input
+      type={type}
+      data-slot="input"
+      className={cn(
+        "flex h-9 w-full min-w-0 rounded-md border border-input bg-card px-3 py-1 text-sm shadow-xs transition-[color,box-shadow] outline-none",
+        "placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground",
+        "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30",
+        "disabled:cursor-not-allowed disabled:opacity-50",
+        "aria-invalid:border-destructive aria-invalid:ring-destructive/25",
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 
-export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
-    { label, error, hint, id, className = "", ...rest },
-    ref,
-) {
-    const generatedId = useId();
-    const inputId = id ?? generatedId;
-    return (
-        <div className={className}>
-            {label && (
-                <label htmlFor={inputId} className="mb-1.5 block text-sm font-medium text-zinc-700">
-                    {label}
-                </label>
-            )}
-            <input
-                ref={ref}
-                id={inputId}
-                className={`h-9 w-full rounded-md border bg-white px-3 text-sm text-zinc-900 transition-colors duration-150 placeholder:text-zinc-400 focus:outline-none focus:ring-2 ${error
-                        ? "border-red-400 focus:border-red-500 focus:ring-red-100"
-                        : "border-zinc-300 focus:border-primary focus:ring-primary/20"
-                    }`}
-                {...rest}
-            />
-            {error ? (
-                <p className="mt-1 text-xs text-red-600">{error}</p>
-            ) : hint ? (
-                <p className="mt-1 text-xs text-zinc-400">{hint}</p>
-            ) : null}
-        </div>
-    );
-});
+export { Input };
