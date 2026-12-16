@@ -1,0 +1,30 @@
+/*
+ * Typography foundation.
+ *
+ * The primary typeface is Vazirmatn. It is NOT bundled inside `src`; it comes from
+ * the `@fontsource-variable/vazirmatn` package which is already present in the
+ * project's package.json. `main.tsx` imports it like this:
+ *
+ *     import "@fontsource-variable/vazirmatn";
+ *
+ * The variable package registers the family name "Vazirmatn Variable".
+ * The static `@fontsource/vazirmatn` package (also installed) registers
+ * "Vazirmatn" with discrete weights and can be used instead if preferred:
+ *
+ *     import "@fontsource/vazirmatn/400.css";
+ *     import "@fontsource/vazirmatn/500.css";
+ *     import "@fontsource/vazirmatn/700.css";
+ *
+ * If the team later decides to ship local .woff2 files, place them in
+ * `src/assets/fonts/` and register them here, for example:
+ *
+ *   @font-face {
+ *     font-family: "Vazirmatn";
+ *     src: url("../assets/fonts/Vazirmatn-Regular.woff2") format("woff2");
+ *     font-weight: 400;
+ *     font-display: swap;
+ *   }
+ *
+ * The full font stack (including fallbacks) is declared in `globals.css`
+ * through the Tailwind `--font-sans` token.
+ */

@@ -1,60 +1,95 @@
-import type { ReactNode } from "react";
+import * as React from "react";
+import { cn } from "@/lib/utils";
 
-interface TableShellProps {
-    children: ReactNode;
-    className?: string;
-    /** Vertical scroll limit for the bordered (non-plain) variant. */
-    maxHeight?: string;
-    minWidth?: number;
-    /** Render the bare table (for embedding inside an existing card). */
-    plain?: boolean;
+function Table({ className, ...props }: React.ComponentProps<"table">) {
+  return (
+    <div data-slot="table-container" className="relative w-full overflow-x-auto">
+      <table
+        data-slot="table"
+        className={cn("w-full caption-bottom text-sm", className)}
+        {...props}
+      />
+    </div>
+  );
 }
 
-export function TableShell({
-    children,
-    className = "",
-    maxHeight = "min(70vh, 640px)",
-    minWidth,
-    plain = false,
-}: TableShellProps) {
-    const tableStyle = minWidth ? { minWidth } : undefined;
-    if (plain) {
-        // Plain tables live inside cards: overflow must be contained here so it
-        // can never propagate to the page-level scroll container.
-        return (
-            <div className={`min-w-0 overflow-x-auto ${className}`}>
-                <table className="data-table" style={tableStyle}>
-                    {children}
-                </table>
-            </div>
-        );
-    }
-    return (
-        <div
-            className={`min-w-0 overflow-auto rounded-lg border border-zinc-200 bg-white ${className}`}
-            style={{ maxHeight }}
-        >
-            <table className="data-table data-table-scroll" style={tableStyle}>
-                {children}
-            </table>
-        </div>
-    );
+function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
+  return <thead data-slot="table-header" className={cn("[&_tr]:border-b", className)} {...props} />;
 }
 
-interface CellProps {
-    numeric?: boolean;
-    className?: string;
-    children?: ReactNode;
+function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
+  return (
+    <tbody
+      data-slot="table-body"
+      className={cn("[&_tr:last-child]:border-0", className)}
+      {...props}
+    />
+  );
 }
 
-export function Th({ numeric = false, className = "", children }: CellProps) {
-    return (
-        <th scope="col" className={`${numeric ? "text-end tabular-nums" : "text-start"} ${className}`}>
-            {children}
-        </th>
-    );
+function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
+  return (
+    <tfoot
+      data-slot="table-footer"
+      className={cn("border-t bg-muted/50 font-medium [&>tr]:last:border-b-0", className)}
+      {...props}
+    />
+  );
 }
 
-export function Td({ numeric = false, className = "", children }: CellProps) {
-    return <td className={`${numeric ? "text-end tabular-nums" : ""} ${className}`}>{children}</td>;
+function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
+  return (
+    <tr
+      data-slot="table-row"
+      className={cn(
+        "border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted",
+        className,
+      )}
+      {...props}
+    />
+  );
 }
+
+function TableHead({ className, ...props }: React.ComponentProps<"th">) {
+  return (
+    <th
+      data-slot="table-head"
+      className={cn(
+        "h-10 whitespace-nowrap px-3 text-start align-middle text-xs font-semibold text-muted-foreground",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+function TableCell({ className, ...props }: React.ComponentProps<"td">) {
+  return (
+    <td
+      data-slot="table-cell"
+      className={cn("px-3 py-2.5 align-middle", className)}
+      {...props}
+    />
+  );
+}
+
+function TableCaption({ className, ...props }: React.ComponentProps<"caption">) {
+  return (
+    <caption
+      data-slot="table-caption"
+      className={cn("mt-4 text-xs text-muted-foreground", className)}
+      {...props}
+    />
+  );
+}
+
+export {
+  Table,
+  TableHeader,
+  TableBody,
+  TableFooter,
+  TableHead,
+  TableRow,
+  TableCell,
+  TableCaption,
+};
