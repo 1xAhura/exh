@@ -14,8 +14,46 @@ pub struct Person {
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct PersonSummary {
+    pub id: u32,
+    pub name: Option<String>,
+    pub national_id: Option<String>,
+    pub phone_number: Option<String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct CreatePerson {
+    pub name: Option<String>,
+    pub father_name: Option<String>,
+    pub national_id: Option<String>,
+    pub place_of_issue: Option<String>,
+    pub address: Option<String>,
+    pub phone_number: Option<String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct Car {
     pub id: u32,
+    pub vehicle_type: Option<String>,
+    pub police_registration_number: Option<String>,
+    pub engine_number: Option<String>,
+    pub chassis_number: Option<String>,
+    pub production_year: Option<String>,
+    pub color: Option<String>,
+    pub license_plate: Option<String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct CarSummary {
+    pub id: u32,
+    pub vehicle_type: Option<String>,
+    pub production_year: Option<String>,
+    pub color: Option<String>,
+    pub license_plate: Option<String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct CreateCar {
     pub vehicle_type: Option<String>,
     pub police_registration_number: Option<String>,
     pub engine_number: Option<String>,
@@ -44,26 +82,27 @@ pub struct InstallmentCheck {
     pub national_id: String,
     pub due_date: NaiveDate,
 }
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub struct Contract {
-    pub id: u32,
-    pub buyer_id: u32,
-    pub seller_id: u32,
-    pub car_id: u32,
-    pub contract_type: ContractType,
-    pub date: NaiveDate,
-    pub price: u64,
-    pub payments: Vec<u32>,
-    pub status: ContractStatus,
-    pub delivery_date: Option<NaiveDate>,
-    pub delivery_time: Option<NaiveTime>,
-    pub withdrawal_penalty: Option<u64>,
-    pub document_transfer_deadline_days: Option<u32>,
-}
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct Payment {
     pub id: u32,
+    pub amount: u64,
+    pub method: PaymentMethod,
+    pub paid_at: Option<NaiveDate>,
+    pub status: PaymentStatus,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct PaymentDetail {
+    pub amount: u64,
+    pub method: PaymentMethod,
+    pub paid_at: Option<NaiveDate>,
+    pub status: PaymentStatus,
+    pub contract_summary: Option<ContractSummary>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct CreatePayment {
     pub amount: u64,
     pub method: PaymentMethod,
     pub paid_at: Option<NaiveDate>,
@@ -84,11 +123,21 @@ pub enum PaymentStatus {
     Completed,
     Cancelled,
 }
-
-#[derive(serde::Serialize, serde::Deserialize, Copy, Clone, PartialEq)]
-pub enum ContractType {
-    Purchase,
-    Sale,
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct Contract {
+    pub id: u32,
+    pub buyer_id: u32,
+    pub seller_id: u32,
+    pub car_id: u32,
+    pub contract_type: ContractType,
+    pub date: NaiveDate,
+    pub price: u64,
+    pub payments: Vec<u32>,
+    pub status: ContractStatus,
+    pub delivery_date: Option<NaiveDate>,
+    pub delivery_time: Option<NaiveTime>,
+    pub withdrawal_penalty: Option<u64>,
+    pub document_transfer_deadline_days: Option<u32>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -100,40 +149,6 @@ pub struct ContractSummary {
     pub price: u64,
     pub status: ContractStatus,
     pub date: NaiveDate,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Copy, Clone)]
-pub enum ContractStatus {
-    Paid,
-    Unpaid,
-}
-
-pub struct AppState {
-    pub people: Vec<Person>,
-    pub cars: Vec<Car>,
-    pub payments: Vec<Payment>,
-    pub contracts: Vec<Contract>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub struct CreatePerson {
-    pub name: Option<String>,
-    pub father_name: Option<String>,
-    pub national_id: Option<String>,
-    pub place_of_issue: Option<String>,
-    pub address: Option<String>,
-    pub phone_number: Option<String>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub struct CreateCar {
-    pub vehicle_type: Option<String>,
-    pub police_registration_number: Option<String>,
-    pub engine_number: Option<String>,
-    pub chassis_number: Option<String>,
-    pub production_year: Option<String>,
-    pub color: Option<String>,
-    pub license_plate: Option<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -152,12 +167,23 @@ pub struct CreateContract {
     pub document_transfer_deadline_days: Option<u32>,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub struct CreatePayment {
-    pub amount: u64,
-    pub method: PaymentMethod,
-    pub paid_at: Option<NaiveDate>,
-    pub status: PaymentStatus,
+#[derive(serde::Serialize, serde::Deserialize, Copy, Clone, PartialEq)]
+pub enum ContractType {
+    Purchase,
+    Sale,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Copy, Clone)]
+pub enum ContractStatus {
+    Paid,
+    Unpaid,
+}
+
+pub struct AppState {
+    pub people: Vec<Person>,
+    pub cars: Vec<Car>,
+    pub payments: Vec<Payment>,
+    pub contracts: Vec<Contract>,
 }
 
 impl AppState {
@@ -206,6 +232,52 @@ impl AppState {
         }
 
         Ok(summaries)
+    }
+
+    fn list_people(&self) -> Vec<PersonSummary> {
+        let mut summaries = vec![];
+
+        for person in &self.people {
+            let id = person.id;
+            let name = person.name.clone();
+            let national_id = person.national_id.clone();
+            let phone_number = person.phone_number.clone();
+
+            summaries.push(PersonSummary {
+                id,
+                name,
+                national_id,
+                phone_number,
+            });
+        }
+
+        summaries
+    }
+
+    fn list_cars(&self) -> Vec<CarSummary> {
+        let mut summaries = vec![];
+
+        for car in &self.cars {
+            let id = car.id;
+            let vehicle_type = car.vehicle_type.clone();
+            let production_year = car.production_year.clone();
+            let color = car.color.clone();
+            let license_plate = car.license_plate.clone();
+
+            summaries.push(CarSummary {
+                id,
+                vehicle_type,
+                production_year,
+                color,
+                license_plate,
+            });
+        }
+
+        summaries
+    }
+
+    fn list_payments(&self) -> Vec<Payment> {
+        self.payments.clone()
     }
 
     fn create_person(&mut self, new_person: CreatePerson) -> Result<u32, String> {
@@ -295,6 +367,93 @@ impl AppState {
         Ok(next_id)
     }
 
+    fn delete_person(&mut self, id: u32) -> Result<(), String> {
+        let index = self.people.iter().position(|person| person.id == id);
+
+        match index {
+            Some(index) => {
+                self.people.remove(index);
+                Ok(())
+            }
+            None => Err(format!("person #{} not found", id)),
+        }
+    }
+
+    fn delete_car(&mut self, id: u32) -> Result<(), String> {
+        let index = self.cars.iter().position(|car| car.id == id);
+
+        match index {
+            Some(index) => {
+                self.cars.remove(index);
+                Ok(())
+            }
+            None => Err(format!("car #{} not found", id)),
+        }
+    }
+
+    fn delete_payment(&mut self, id: u32) -> Result<(), String> {
+        let index = self.payments.iter().position(|payment| payment.id == id);
+
+        match index {
+            Some(index) => {
+                self.payments.remove(index);
+
+                if let Some(contract) = self
+                    .contracts
+                    .iter_mut()
+                    .find(|contract| contract.payments.contains(&id))
+                {
+                    if let Some(index) = contract
+                        .payments
+                        .iter()
+                        .position(|payment_id| *payment_id == id)
+                    {
+                        contract.payments.remove(index);
+                    }
+                }
+
+                Ok(())
+            }
+            None => Err(format!("payment #{} not found", id)),
+        }
+    }
+
+    fn delete_contract(&mut self, id: u32) -> Result<(), String> {
+        let index = self.contracts.iter().position(|contract| contract.id == id);
+
+        match index {
+            Some(index) => {
+                self.contracts.remove(index);
+                Ok(())
+            }
+            None => Err(format!("contract #{} not found", id)),
+        }
+    }
+
+    fn update_person(&mut self, updated_person: Person) -> Result<(), String> {
+        match self
+            .people
+            .iter_mut()
+            .find(|person| person.id == updated_person.id)
+        {
+            Some(person) => {
+                *person = updated_person;
+                return Ok(());
+            }
+            None => return Err(format!("person #{} not found!", updated_person.id)),
+        }
+    }
+
+    fn update_car(&mut self, updated_car: Car) -> Result<(), String> {
+        match self.cars.iter_mut().find(|car| car.id == updated_car.id) {
+            Some(car) => {
+                *car = updated_car;
+                return Ok(());
+            }
+            None => return Err(format!("car #{} not found!", updated_car.id)),
+        }
+    }
+
     fn update_payment_status(
         &mut self,
         payment_id: u32,
@@ -339,8 +498,70 @@ impl AppState {
         self.cars.iter().find(|car| car.id == id)
     }
 
+    fn get_payment_detail(&self, id: u32) -> Option<PaymentDetail> {
+        self.payments
+            .iter()
+            .find(|payment| payment.id == id)
+            .and_then(|payment| {
+                let contract_summary = match self
+                    .contracts
+                    .iter()
+                    .find(|contract| contract.payments.contains(&id))
+                {
+                    Some(contract) => self.get_contract_summary(contract.id),
+                    None => None,
+                };
+
+                Some(PaymentDetail {
+                    amount: payment.amount,
+                    method: payment.method.clone(),
+                    paid_at: payment.paid_at,
+                    status: payment.status.clone(),
+                    contract_summary: contract_summary,
+                })
+            })
+    }
+
     fn get_contract(&self, id: u32) -> Option<&Contract> {
         self.contracts.iter().find(|contract| contract.id == id)
+    }
+
+    fn get_contract_summary(&self, id: u32) -> Option<ContractSummary> {
+        self.contracts
+            .iter()
+            .find(|contract| contract.id == id)
+            .and_then(|contract| {
+                let id = contract.id;
+                let seller_name = match self.get_person(contract.seller_id) {
+                    Some(person) => person.name.clone(),
+                    None => {
+                        return None;
+                    }
+                };
+                let buyer_name = match self.get_person(contract.buyer_id) {
+                    Some(person) => person.name.clone(),
+                    None => {
+                        return None;
+                    }
+                };
+                let vehicle_type = match self.get_car(contract.car_id) {
+                    Some(car) => car.vehicle_type.clone(),
+                    None => return None,
+                };
+                let price = contract.price;
+                let status = contract.status;
+                let date = contract.date;
+
+                Some(ContractSummary {
+                    id,
+                    seller_name,
+                    buyer_name,
+                    vehicle_type,
+                    price,
+                    status,
+                    date,
+                })
+            })
     }
 }
 
@@ -349,6 +570,92 @@ fn list_contracts(state: tauri::State<Mutex<AppState>>) -> Result<Vec<ContractSu
     let db = state.lock().map_err(|e| e.to_string())?;
 
     db.list_contracts()
+}
+
+#[tauri::command]
+fn list_people(state: tauri::State<Mutex<AppState>>) -> Result<Vec<PersonSummary>, String> {
+    let db = state.lock().map_err(|e| e.to_string())?;
+
+    Ok(db.list_people())
+}
+
+#[tauri::command]
+fn list_cars(state: tauri::State<Mutex<AppState>>) -> Result<Vec<CarSummary>, String> {
+    let db = state.lock().map_err(|e| e.to_string())?;
+
+    Ok(db.list_cars())
+}
+
+#[tauri::command]
+fn list_payments(state: tauri::State<Mutex<AppState>>) -> Result<Vec<Payment>, String> {
+    let db = state.lock().map_err(|e| e.to_string())?;
+
+    Ok(db.list_payments())
+}
+
+#[tauri::command]
+fn delete_person(state: tauri::State<Mutex<AppState>>, id: u32) -> Result<(), String> {
+    let mut db = state.lock().map_err(|e| e.to_string())?;
+
+    db.delete_person(id)
+}
+
+#[tauri::command]
+fn delete_car(state: tauri::State<Mutex<AppState>>, id: u32) -> Result<(), String> {
+    let mut db = state.lock().map_err(|e| e.to_string())?;
+
+    db.delete_car(id)
+}
+
+#[tauri::command]
+fn delete_payment(state: tauri::State<Mutex<AppState>>, id: u32) -> Result<(), String> {
+    let mut db = state.lock().map_err(|e| e.to_string())?;
+
+    db.delete_payment(id)
+}
+
+#[tauri::command]
+fn delete_contract(state: tauri::State<Mutex<AppState>>, id: u32) -> Result<(), String> {
+    let mut db = state.lock().map_err(|e| e.to_string())?;
+
+    db.delete_contract(id)
+}
+
+#[tauri::command]
+fn update_person(
+    state: tauri::State<Mutex<AppState>>,
+    updated_person: Person,
+) -> Result<(), String> {
+    let mut db = state.lock().map_err(|e| e.to_string())?;
+
+    db.update_person(updated_person)
+}
+
+#[tauri::command]
+fn update_car(state: tauri::State<Mutex<AppState>>, updated_car: Car) -> Result<(), String> {
+    let mut db = state.lock().map_err(|e| e.to_string())?;
+
+    db.update_car(updated_car)
+}
+
+#[tauri::command]
+fn update_payment_status(
+    state: tauri::State<Mutex<AppState>>,
+    payment_id: u32,
+    status: PaymentStatus,
+) -> Result<(), String> {
+    let mut db = state.lock().map_err(|e| e.to_string())?;
+    db.update_payment_status(payment_id, status)
+}
+
+#[tauri::command]
+fn update_contract_status(
+    state: tauri::State<Mutex<AppState>>,
+    contract_id: u32,
+    status: ContractStatus,
+) -> Result<(), String> {
+    let mut db = state.lock().map_err(|e| e.to_string())?;
+    db.update_contract_status(contract_id, status)
 }
 
 #[tauri::command]
@@ -385,26 +692,6 @@ fn create_payment(
 }
 
 #[tauri::command]
-fn update_payment_status(
-    state: tauri::State<Mutex<AppState>>,
-    payment_id: u32,
-    status: PaymentStatus,
-) -> Result<(), String> {
-    let mut db = state.lock().map_err(|e| e.to_string())?;
-    db.update_payment_status(payment_id, status)
-}
-
-#[tauri::command]
-fn update_contract_status(
-    state: tauri::State<Mutex<AppState>>,
-    contract_id: u32,
-    status: ContractStatus,
-) -> Result<(), String> {
-    let mut db = state.lock().map_err(|e| e.to_string())?;
-    db.update_contract_status(contract_id, status)
-}
-
-#[tauri::command]
 fn get_person(state: tauri::State<Mutex<AppState>>, id: u32) -> Result<Person, String> {
     let db = state.lock().map_err(|e| e.to_string())?;
     db.get_person(id)
@@ -418,6 +705,26 @@ fn get_car(state: tauri::State<Mutex<AppState>>, id: u32) -> Result<Car, String>
     db.get_car(id)
         .cloned()
         .ok_or_else(|| format!("car #{} not found", id))
+}
+
+#[tauri::command]
+fn get_payment_detail(
+    state: tauri::State<Mutex<AppState>>,
+    id: u32,
+) -> Result<PaymentDetail, String> {
+    let db = state.lock().map_err(|e| e.to_string())?;
+    db.get_payment_detail(id)
+        .ok_or_else(|| format!("payment #{} not found", id))
+}
+
+#[tauri::command]
+fn get_contract_summary(
+    state: tauri::State<Mutex<AppState>>,
+    id: u32,
+) -> Result<ContractSummary, String> {
+    let db = state.lock().map_err(|e| e.to_string())?;
+    db.get_contract_summary(id)
+        .ok_or_else(|| format!("contract #{} not found", id))
 }
 
 #[tauri::command]
@@ -435,14 +742,25 @@ pub fn run() {
         .manage(Mutex::new(AppState::new()))
         .invoke_handler(tauri::generate_handler![
             list_contracts,
+            list_people,
+            list_cars,
+            list_payments,
+            delete_person,
+            delete_car,
+            delete_payment,
+            delete_contract,
+            update_person,
+            update_car,
+            update_payment_status,
+            update_contract_status,
             create_person,
             create_car,
             create_payment,
             create_contract,
-            update_payment_status,
-            update_contract_status,
             get_person,
             get_car,
+            get_payment_detail,
+            get_contract_summary,
             get_contract
         ])
         .run(tauri::generate_context!())
