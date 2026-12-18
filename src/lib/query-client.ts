@@ -18,6 +18,11 @@ export const queryClient = new QueryClient({
 export const queryKeys = {
   contracts: ["contracts"] as const,
   contract: (id: number) => ["contract", id] as const,
+  contractSummary: (id: number) => ["contract-summary", id] as const,
+  people: ["people"] as const,
   person: (id: number) => ["person", id] as const,
+  cars: ["cars"] as const,
   car: (id: number) => ["car", id] as const,
+  payments: ["payments"] as const,
+  paymentDetail: (id: number) => ["payment-detail", id] as const,
 };

@@ -1,12 +1,14 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { useCreateCar } from "@/hooks/use-cars";
+import { useCreateCar, useUpdateCar } from "@/hooks/use-cars";
 import { optionalText, requiredText } from "@/utils/schemas";
+import type { Car } from "@/types/domain";
 
 const carSchema = z.object({
   vehicle_type: requiredText(120, "نوع خودرو"),
@@ -20,17 +22,25 @@ const carSchema = z.object({
 
 export type CarFormValues = z.input<typeof carSchema>;
 
-/** Side drawer form for registering a vehicle (backend: create_car). */
+/**
+ * Side drawer form for a vehicle. Without `car` it registers a new one
+ * (create_car); with `car` it edits the full record (update_car — the
+ * backend replaces the whole record, so every field is sent).
+ */
 export function CarFormDrawer({
   open,
   onOpenChange,
   onCreated,
+  car,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated?: (carId: number) => void;
+  /** When set, the drawer edits this existing car instead of creating. */
+  car?: Car | null;
 }) {
   const createCar = useCreateCar(onCreated);
+  const updateCar = useUpdateCar(() => onOpenChange(false));
   const form = useForm<CarFormValues>({
     resolver: zodResolver(carSchema),
     defaultValues: {
@@ -44,33 +54,59 @@ export function CarFormDrawer({
     },
   });
 
+  // Sync form values whenever the drawer opens (create: blank, edit: record).
+  useEffect(() => {
+    if (!open) return;
+    if (car) {
+      form.reset({
+        vehicle_type: car.vehicle_type ?? "",
+        police_registration_number: car.police_registration_number ?? "",
+        engine_number: car.engine_number ?? "",
+        chassis_number: car.chassis_number ?? "",
+        production_year: car.production_year ?? "",
+        color: car.color ?? "",
+        license_plate: car.license_plate ?? "",
+      });
+    } else {
+      form.reset();
+    }
+    // Re-run when the edited car changes or the drawer reopens.
+  }, [open, car?.id]);
+
   const submit = form.handleSubmit((values) => {
-    createCar.mutate(
-      {
-        vehicle_type: values.vehicle_type || null,
-        police_registration_number: values.police_registration_number ?? null,
-        engine_number: values.engine_number ?? null,
-        chassis_number: values.chassis_number ?? null,
-        production_year: values.production_year ?? null,
-        color: values.color ?? null,
-        license_plate: values.license_plate ?? null,
-      },
-      {
+    const payload = {
+      vehicle_type: values.vehicle_type || null,
+      police_registration_number: values.police_registration_number ?? null,
+      engine_number: values.engine_number ?? null,
+      chassis_number: values.chassis_number ?? null,
+      production_year: values.production_year ?? null,
+      color: values.color ?? null,
+      license_plate: values.license_plate ?? null,
+    };
+    if (car) {
+      updateCar.mutate({ id: car.id, ...payload });
+    } else {
+      createCar.mutate(payload, {
         onSuccess: () => {
           form.reset();
           onOpenChange(false);
         },
-      },
-    );
+      });
+    }
   });
 
   const error = (name: keyof CarFormValues) => form.formState.errors[name]?.message as string | undefined;
+  const busy = createCar.isPending || updateCar.isPending;
 
   return (
-    <Drawer open={open} onOpenChange={(o) => { if (!createCar.isPending) onOpenChange(o); }}>
+    <Drawer open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o); }}>
       <DrawerContent
-        title="ثبت خودرو"
-        description="مشخصات خودروی مورد معامله را ثبت کنید. تنها نوع خودرو الزامی است."
+        title={car ? "ویرایش خودرو" : "ثبت خودرو"}
+        description={
+          car
+            ? "مشخصات خودرو را ویرایش کنید. تمام فیلدها در هسته برنامه جایگزین می‌شوند."
+            : "مشخصات خودروی مورد معامله را ثبت کنید. تنها نوع خودرو الزامی است."
+        }
       >
         <form onSubmit={submit} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
@@ -105,11 +141,11 @@ export function CarFormDrawer({
           </Field>
 
           <div className="flex items-center justify-end gap-2 pt-2">
-            <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={createCar.isPending}>
+            <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={busy}>
               انصراف
             </Button>
-            <Button type="submit" loading={createCar.isPending}>
-              ثبت خودرو
+            <Button type="submit" loading={busy}>
+              {car ? "ذخیره تغییرات" : "ثبت خودرو"}
             </Button>
           </div>
         </form>

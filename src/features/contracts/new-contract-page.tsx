@@ -1,9 +1,9 @@
-import { ArrowLeft, ArrowRight, CheckCircle2, CircleDashed, Plus, Trash2, Pencil } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, CircleDashed, Link2, Plus, Trash2, Pencil } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CONTRACT_TYPE_LABELS, methodIcon, METHOD_LABELS, PaymentStatusBadge } from "@/components/common/domain-badges";
 import { CarSummaryCard, PersonSummaryCard } from "@/components/common/summary-cards";
-import { MoneyText } from "@/components/common/value-text";
+import { Identifier, MoneyText } from "@/components/common/value-text";
 import { JalaliDatePicker, TimeInput } from "@/components/ui/date-picker";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,17 +15,18 @@ import { Spinner } from "@/components/ui/spinner";
 import { CarPicker, PersonPicker } from "./pickers";
 import { computeTotals } from "./contract-financials";
 import { PaymentDraftDialog } from "@/features/payments/payment-draft-dialog";
-import { toCreatePayment, type PaymentDraft } from "@/features/payments/payment-draft";
-import { createPayment } from "@/services/tauri/payments.service";
-import { useKnownCars } from "@/hooks/use-cars";
-import { useKnownPeople } from "@/hooks/use-people";
+import { fromPayment, toCreatePayment, type PaymentDraft } from "@/features/payments/payment-draft";
+import { createPayment, getPaymentDetail } from "@/services/tauri/payments.service";
+import { useCar, useCars } from "@/hooks/use-cars";
+import { usePeople, usePerson } from "@/hooks/use-people";
 import { useCreateContract } from "@/hooks/use-contracts";
+import { usePayments } from "@/hooks/use-payments";
 import { useSessionStore } from "@/stores/session-store";
-import { toastError } from "@/stores/toast-store";
+import { toastError, toastSuccess } from "@/stores/toast-store";
 import { formatRial, toPersianDigits } from "@/utils/format";
 import { sumAmounts } from "@/utils/integer";
 import { cn } from "@/utils/cn";
-import type { ContractStatus, ContractType, CreateContract, StagedMethodTag } from "@/types/domain";
+import type { ContractStatus, ContractType, CreateContract, Payment, StagedMethodTag } from "@/types/domain";
 
 const STEPS = ["طرفین قرارداد", "خودرو و زمان", "مالی و پرداخت‌ها", "بازبینی و ثبت"] as const;
 
@@ -46,9 +47,6 @@ export function NewContractPage() {
   const createContract = useCreateContract((id) => navigate(`/contracts/${id}`));
   const addPayment = useSessionStore((s) => s.addPayment);
 
-  const people = useKnownPeople();
-  const cars = useKnownCars();
-
   const [step, setStep] = useState(0);
   const [buyerId, setBuyerId] = useState<number | null>(null);
   const [sellerId, setSellerId] = useState<number | null>(null);
@@ -68,9 +66,19 @@ export function NewContractPage() {
   /** Maps staged payment uid -> backend id across submit retries. */
   const createdIdsRef = useRef<Map<string, number>>(new Map());
 
-  const buyer = buyerId && buyerId > 0 ? people.find((p) => p.id === buyerId) : undefined;
-  const seller = sellerId && sellerId > 0 ? people.find((p) => p.id === sellerId) : undefined;
-  const car = carId && carId > 0 ? cars.find((c) => c.id === carId) : undefined;
+  /** Backend directories for the pickers (list_people / list_cars). */
+  usePeople();
+  useCars();
+  /** Payments available for attaching (list_payments). */
+  const { data: allPayments, isPending: paymentsPending } = usePayments();
+  /** Full records for the review step, fetched fresh by id (get_person/get_car). */
+  const { data: buyerRecord } = usePerson(buyerId && buyerId > 0 ? buyerId : null);
+  const { data: sellerRecord } = usePerson(sellerId && sellerId > 0 ? sellerId : null);
+  const { data: carRecord } = useCar(carId && carId > 0 ? carId : null);
+
+  const buyer = buyerId && buyerId > 0 ? buyerRecord : undefined;
+  const seller = sellerId && sellerId > 0 ? sellerRecord : undefined;
+  const car = carId && carId > 0 ? carRecord : undefined;
 
   const totals = useMemo(() => {
     const priceValue = price === "" ? 0 : Number(price);
@@ -86,11 +94,12 @@ export function NewContractPage() {
 
   function validateStep(index: number): string | null {
     if (index === 0) {
-      if (!buyer || !seller) return "خریدار و فروشنده را انتخاب یا تأیید کنید.";
+      if (!sellerId || sellerId < 1) return "فروشنده را از فهرست انتخاب، با شناسه بازیابی یا جدید ثبت کنید.";
+      if (!buyerId || buyerId < 1) return "خریدار را از فهرست انتخاب، با شناسه بازیابی یا جدید ثبت کنید.";
       if (buyerId === sellerId) return "خریدار و فروشنده نمی‌توانند یک شخص باشند.";
     }
     if (index === 1) {
-      if (!car) return "خودروی مورد معامله را انتخاب یا تأیید کنید.";
+      if (!carId || carId < 1) return "خودروی مورد معامله را از فهرست انتخاب، با شناسه بازیابی یا جدید ثبت کنید.";
       if (!date) return "تاریخ قرارداد را انتخاب کنید.";
     }
     if (index === 2) {
@@ -180,6 +189,34 @@ export function NewContractPage() {
       return [...prev, { draft }];
     });
     setEditingIndex(null);
+  }
+
+  /** Pending payments not staged yet — attach candidates from list_payments. */
+  const attachable = useMemo(() => {
+    if (!allPayments) return [];
+    const stagedIds = new Set(staged.map((s) => s.backendId).filter((x): x is number => x !== undefined));
+    return allPayments
+      .filter((p) => p.status === "Pending" && !stagedIds.has(p.id))
+      .sort((a, b) => b.id - a.id);
+  }, [allPayments, staged]);
+
+  /**
+   * Attaches an already-registered payment: its id is used as-is for the
+   * contract (no second create_payment). Attachment is verified through
+   * get_payment_detail so a payment bound to another contract is rejected.
+   */
+  async function attachExisting(payment: Payment) {
+    try {
+      const detail = await getPaymentDetail(payment.id);
+      if (detail.contract_summary) {
+        toastError("این پرداخت به قرارداد دیگری متصل است", `شناسه قرارداد: ${detail.contract_summary.id}`);
+        return;
+      }
+      setStaged((prev) => [...prev, { draft: fromPayment(payment), backendId: payment.id }]);
+      toastSuccess("پرداخت ثبت‌شده به قرارداد افزوده شد", `شناسه پرداخت: ${payment.id}`);
+    } catch (e) {
+      toastError("بررسی وضعیت پرداخت ناموفق بود", (e as Error).message);
+    }
   }
 
   const submitting = createContract.isPending;
@@ -414,6 +451,40 @@ export function NewContractPage() {
                     )}
                   </div>
                 )}
+
+                {/* Attach an existing pending payment (list_payments + get_payment_detail). */}
+                <div className="mt-3 rounded-lg border border-line px-3.5 py-3">
+                  <p className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+                    <Link2 size={14} className="text-ink-3" />
+                    اتصال پرداخت ثبت‌شده
+                  </p>
+                  <p className="mt-1 text-xs leading-5 text-ink-3">
+                    پرداخت‌های «در انتظار» که قبلاً در هسته برنامه ثبت شده‌اند و به قرارداد دیگری متصل نیستند، بدون ثبت مجدد به این قرارداد افزوده می‌شوند.
+                  </p>
+                  {paymentsPending ? (
+                    <div className="mt-2 flex items-center justify-center gap-2 rounded-md bg-surface-2 px-3 py-2.5 text-xs text-ink-3">
+                      <Spinner size={13} />
+                      در حال دریافت فهرست پرداخت‌ها…
+                    </div>
+                  ) : attachable.length === 0 ? (
+                    <p className="mt-2 rounded-md bg-surface-2 px-3 py-2.5 text-xs text-ink-3">
+                      پرداخت در انتظار وصولی برای اتصال وجود ندارد؛ پرداخت جدیدی با «افزودن پرداخت» ثبت کنید.
+                    </p>
+                  ) : (
+                    <div className="mt-2 space-y-1.5">
+                      {attachable.map((payment) => (
+                        <div key={payment.id} className="flex items-center gap-2 rounded-md border border-line px-3 py-2">
+                          <span className="min-w-0 flex-1 text-[13px] text-ink-2">
+                            شناسه <Identifier value={payment.id} /> — <MoneyText amount={payment.amount} />
+                          </span>
+                          <Button variant="soft" size="sm" onClick={() => attachExisting(payment)}>
+                            اتصال
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </CardBody>
             </Card>
           </div>
@@ -427,10 +498,13 @@ export function NewContractPage() {
             <CardHeader><CardTitle>بازبینی قرارداد</CardTitle></CardHeader>
             <CardBody className="grid gap-4 md:grid-cols-3">
               {seller ? <div className="space-y-1.5"><p className="text-xs font-medium text-ink-3">فروشنده</p><PersonSummaryCard person={seller} /></div>
+                : sellerId ? <div className="space-y-1.5"><p className="text-xs font-medium text-ink-3">فروشنده</p><div className="flex justify-center py-4"><Spinner size={18} /></div></div>
                 : <p className="text-[13px] text-danger">فروشنده انتخاب نشده است.</p>}
               {buyer ? <div className="space-y-1.5"><p className="text-xs font-medium text-ink-3">خریدار</p><PersonSummaryCard person={buyer} /></div>
+                : buyerId ? <div className="space-y-1.5"><p className="text-xs font-medium text-ink-3">خریدار</p><div className="flex justify-center py-4"><Spinner size={18} /></div></div>
                 : <p className="text-[13px] text-danger">خریدار انتخاب نشده است.</p>}
               {car ? <div className="space-y-1.5"><p className="text-xs font-medium text-ink-3">خودرو</p><CarSummaryCard car={car} /></div>
+                : carId ? <div className="space-y-1.5"><p className="text-xs font-medium text-ink-3">خودرو</p><div className="flex justify-center py-4"><Spinner size={18} /></div></div>
                 : <p className="text-[13px] text-danger">خودرو انتخاب نشده است.</p>}
             </CardBody>
           </Card>

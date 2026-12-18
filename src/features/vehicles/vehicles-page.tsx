@@ -1,67 +1,52 @@
-import { CarFront, Info, Plus, Search } from "lucide-react";
-import { useState } from "react";
+import { CarFront, Plus, Search, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
 import { Identifier } from "@/components/common/value-text";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Field } from "@/components/ui/field";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
-import { Table, TBody, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
-import { EmptyState } from "@/components/ui/states";
+import { Table, TableSkeleton, TBody, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
+import { EmptyState, ErrorState } from "@/components/ui/states";
 import { CarDetailDialog } from "./car-detail-dialog";
 import { CarFormDrawer } from "./car-form-drawer";
-import { useCarLookup, useKnownCars } from "@/hooks/use-cars";
+import { useCars, useDeleteCar } from "@/hooks/use-cars";
 import { toPersianDigits } from "@/utils/format";
-import { toastError, toastInfo, toastSuccess } from "@/stores/toast-store";
+import type { Car, CarSummary } from "@/types/domain";
 
 /**
- * Vehicles section — same session-scoped pattern as People, because the
- * backend only supports create and get-by-id for cars.
+ * Vehicle inventory — backed by list_cars. Search runs client-side over the
+ * loaded summaries; details, editing and deletion go through
+ * get_car / update_car / delete_car.
  */
 export function VehiclesPage() {
-  const cars = useKnownCars();
-  const lookup = useCarLookup();
+  const { data, isPending, error, refetch } = useCars();
+  const deleteCar = useDeleteCar();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  /** Full record handed over from the detail dialog for editing. */
+  const [editCar, setEditCar] = useState<Car | null>(null);
   const [detailId, setDetailId] = useState<number | null>(null);
-  const [lookupValue, setLookupValue] = useState("");
-  const [lookupBusy, setLookupBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<CarSummary | null>(null);
   const [search, setSearch] = useState("");
 
-  const filtered = cars.filter((c) => {
+  const filtered = useMemo(() => {
+    if (!data) return [];
     const q = search.trim();
-    if (!q) return true;
-    return [c.vehicle_type, c.license_plate, c.chassis_number, c.engine_number, c.production_year]
-      .filter(Boolean)
-      .some((v) => String(v).includes(q));
-  });
-
-  async function runLookup() {
-    const id = Number(lookupValue.replace(/\D/g, ""));
-    if (!id || lookupBusy) return;
-    setLookupBusy(true);
-    try {
-      const car = await lookup(id);
-      toastSuccess("خودرو یافت شد", car.vehicle_type ?? undefined);
-      setLookupValue("");
-    } catch (error) {
-      toastError((error as Error).message);
-    } finally {
-      setLookupBusy(false);
-    }
-  }
-
-  function notifyScope() {
-    toastInfo(
-      "فهرست کامل خودروها در دسترس نیست",
-      "نسخه فعلی هسته برنامه فهرست کامل خودروها را ارائه نمی‌کند؛ خودروهایی که در این نشست ثبت یا فراخوانی شده‌اند نمایش داده می‌شوند.",
-    );
-  }
+    return [...data]
+      .sort((a, b) => b.id - a.id)
+      .filter((c) => {
+        if (!q) return true;
+        return [c.vehicle_type, c.license_plate, c.production_year, c.color]
+          .filter(Boolean)
+          .some((v) => String(v).includes(q));
+      });
+  }, [data, search]);
 
   return (
     <>
       <PageHeader
         title="خودروها"
-        description="ثبت خودروهای مورد معامله و مراجعه به مشخصات آن‌ها."
+        description="فهرست کامل خودروهای ثبت‌شده در هسته برنامه؛ موجودی معاملات نمایشگاه."
         actions={
           <Button onClick={() => setDrawerOpen(true)}>
             <Plus size={16} />
@@ -70,64 +55,46 @@ export function VehiclesPage() {
         }
       />
 
-      <Card className="mb-5">
-        <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-end">
-          <Field label="بازیابی با شناسه" htmlFor="car-lookup" className="w-full sm:w-44">
-            <Input
-              id="car-lookup"
-              dir="ltr"
-              className="text-end"
-              inputMode="numeric"
-              placeholder="مثلاً ۲"
-              value={lookupValue}
-              onChange={(e) => setLookupValue(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") runLookup();
-              }}
-            />
-          </Field>
-          <p className="flex-1 pb-1 text-xs leading-5 text-ink-3">
-            شناسه خودرویی که هنگام ثبت دریافت کرده‌اید را وارد کنید تا مشخصات از هسته برنامه بازخوانی شود.
-          </p>
-          <Button variant="secondary" onClick={runLookup} loading={lookupBusy} className="h-9 self-end">
-            <Search size={15} />
-            بازیابی
-          </Button>
-        </div>
-      </Card>
-
       <Card>
-        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
-          <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-            <CarFront size={16} className="text-ink-3" />
-            خودروهای این نشست
-            <span className="text-xs font-normal text-ink-3">({toPersianDigits(filtered.length)} مورد)</span>
-          </div>
-          <button
-            onClick={notifyScope}
-            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink-2"
-          >
-            <Info size={13} />
-            محدوده فهرست
-          </button>
-        </div>
-
-        {cars.length > 0 && (
-          <div className="px-4 pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+          <div className="flex flex-1 items-center gap-3">
+            <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+              <CarFront size={16} className="text-ink-3" />
+              <span className="hidden md:inline">خودروها</span>
+              {data && <span className="text-xs font-normal text-ink-3">({toPersianDigits(data.length)} مورد)</span>}
+            </div>
             <Input
-              placeholder="جست‌وجو در نوع، پلاک یا شماره شاسی…"
+              placeholder="جست‌وجو در نوع، پلاک، سال یا رنگ…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="max-w-xs"
+              className="max-w-[260px]"
             />
           </div>
-        )}
+        </div>
 
-        {cars.length === 0 ? (
+        {isPending ? (
+          <TableWrap className="px-2 pb-2">
+            <Table>
+              <THead>
+                <TR>
+                  <TH>شناسه</TH>
+                  <TH>نوع خودرو</TH>
+                  <TH>پلاک</TH>
+                  <TH>سال تولید</TH>
+                  <TH>رنگ</TH>
+                  <TH align="end">عملیات</TH>
+                </TR>
+              </THead>
+              <TableSkeleton rows={4} cols={6} />
+            </Table>
+          </TableWrap>
+        ) : error ? (
+          <ErrorState message={error.message} onRetry={() => refetch()} />
+        ) : !data || data.length === 0 ? (
           <EmptyState
             icon={CarFront}
             title="هنوز خودرویی ثبت نشده است"
-            description="برای شروع، مشخصات خودرو را ثبت کنید تا در قراردادها قابل انتخاب باشد."
+            description="مشخصات خودرو را ثبت کنید تا در قراردادها قابل انتخاب باشد."
             action={<Button onClick={() => setDrawerOpen(true)}><Plus size={16} />ثبت خودرو</Button>}
           />
         ) : filtered.length === 0 ? (
@@ -147,7 +114,7 @@ export function VehiclesPage() {
               </THead>
               <TBody>
                 {filtered.map((car) => (
-                  <TR key={car.id} onClick={() => setDetailId(car.id)}>
+                  <TR key={car.id} onClick={() => setDetailId(car.id)} title="مشاهده جزئیات خودرو">
                     <TD className="text-ink-3">
                       <Identifier value={car.id} />
                     </TD>
@@ -156,16 +123,31 @@ export function VehiclesPage() {
                     <TD>{car.production_year ?? "—"}</TD>
                     <TD>{car.color ?? "—"}</TD>
                     <TD align="end">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setDetailId(car.id);
-                        }}
-                      >
-                        مشاهده
-                      </Button>
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDetailId(car.id);
+                          }}
+                        >
+                          مشاهده
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="حذف خودرو"
+                          title="حذف خودرو"
+                          className="text-ink-3 hover:bg-danger-soft hover:text-danger"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeleteTarget(car);
+                          }}
+                        >
+                          <Trash2 size={15} />
+                        </Button>
+                      </div>
                     </TD>
                   </TR>
                 ))}
@@ -173,10 +155,66 @@ export function VehiclesPage() {
             </Table>
           </TableWrap>
         )}
+        {data && data.length > 0 && (
+          <div className="border-t border-line px-4 py-2.5 text-xs text-ink-3">
+            برای مشاهده جزئیات، ویرایش یا حذف، از کلیک روی ردیف استفاده کنید.
+          </div>
+        )}
       </Card>
 
-      <CarFormDrawer open={drawerOpen} onOpenChange={setDrawerOpen} />
-      <CarDetailDialog carId={detailId} onOpenChange={() => setDetailId(null)} />
+      {/* Create + edit share one drawer (edit receives the full record). */}
+      <CarFormDrawer
+        key={editCar ? `edit-${editCar.id}` : "create"}
+        open={drawerOpen || editCar !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDrawerOpen(false);
+            setEditCar(null);
+          }
+        }}
+        car={editCar}
+        onCreated={() => setDrawerOpen(false)}
+      />
+
+      <CarDetailDialog
+        carId={detailId}
+        onOpenChange={(open) => {
+          if (!open) setDetailId(null);
+        }}
+        onEdit={(car) => {
+          setDetailId(null);
+          setEditCar(car);
+        }}
+        onDelete={(car) => {
+          setDetailId(null);
+          setDeleteTarget(car);
+        }}
+      />
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title="حذف خودرو"
+        message={
+          deleteTarget && (
+            <>
+              خودرو «{deleteTarget.vehicle_type ?? "بدون مشخصات"}» با شناسه <Identifier value={deleteTarget.id} /> از هسته
+              برنامه حذف شود؟ این عملیات بازگشت‌پذیر نیست. اگر این خودرو در قراردادی مورد معامله باشد، آن قرارداد دیگر
+              قابل نمایش نخواهد بود.
+            </>
+          )
+        }
+        confirmLabel="حذف خودرو"
+        loading={deleteCar.isPending}
+        onConfirm={() => {
+          if (deleteTarget) {
+            deleteCar.mutate(deleteTarget.id);
+            setDeleteTarget(null);
+          }
+        }}
+      />
     </>
   );
 }

@@ -39,6 +39,8 @@ interface DialogContentProps {
   printable?: boolean;
   hideClose?: boolean;
   bodyClassName?: string;
+  /** Optional action bar pinned below the scrollable body. */
+  footer?: ReactNode;
   children: ReactNode;
 }
 
@@ -49,6 +51,7 @@ export function DialogContent({
   printable = false,
   hideClose = false,
   bodyClassName,
+  footer,
   children,
 }: DialogContentProps) {
   return (
@@ -81,6 +84,7 @@ export function DialogContent({
           )}
         </div>
         <div className={cn("flex-1 overflow-y-auto px-5 py-4", bodyClassName)}>{children}</div>
+        {footer && <div className="border-t border-line px-5 py-3">{footer}</div>}
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   );

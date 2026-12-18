@@ -1,31 +1,33 @@
-import { FileText, Plus, RefreshCw, Search } from "lucide-react";
+import { FileText, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ContractStatusBadge } from "@/components/common/domain-badges";
-import { MoneyText } from "@/components/common/value-text";
+import { Identifier, MoneyText } from "@/components/common/value-text";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { Segmented } from "@/components/ui/segmented";
 import { Table, TBody, TableWrap, TD, TH, THead, TR, TableSkeleton } from "@/components/ui/table";
 import { EmptyState, ErrorState } from "@/components/ui/states";
-import { useContracts } from "@/hooks/use-contracts";
+import { useContracts, useDeleteContract } from "@/hooks/use-contracts";
 import { formatDate, formatRial, toPersianDigits } from "@/utils/format";
 import { sumAmounts } from "@/utils/integer";
-import { Identifier } from "@/components/common/value-text";
 import type { ContractStatus, ContractSummary } from "@/types/domain";
 
 type StatusFilter = "all" | ContractStatus;
 
 /**
- * Contracts list — backed by list_contracts (the only list command the
- * backend exposes). Search and status filtering run client-side over the
- * loaded summaries.
+ * Contracts list — backed by list_contracts. Search and status filtering run
+ * client-side over the loaded summaries; deletion goes through
+ * delete_contract (connected payments are kept by the backend).
  */
 export function ContractsPage() {
   const navigate = useNavigate();
   const { data, isPending, error, refetch, isFetching } = useContracts();
+  const deleteContract = useDeleteContract();
+  const [deleteTarget, setDeleteTarget] = useState<ContractSummary | null>(null);
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [search, setSearch] = useState("");
 
@@ -107,9 +109,10 @@ export function ContractsPage() {
                   <TH>مبلغ کل</TH>
                   <TH>وضعیت</TH>
                   <TH>تاریخ</TH>
+                  <TH align="end">عملیات</TH>
                 </TR>
               </THead>
-              <TableSkeleton rows={4} cols={7} />
+              <TableSkeleton rows={4} cols={8} />
             </Table>
           </TableWrap>
         ) : error ? (
@@ -136,6 +139,7 @@ export function ContractsPage() {
                     <TH>مبلغ کل</TH>
                     <TH>وضعیت</TH>
                     <TH>تاریخ</TH>
+                    <TH align="end">عملیات</TH>
                   </TR>
                 </THead>
                 <TBody>
@@ -148,6 +152,21 @@ export function ContractsPage() {
                       <TD><MoneyText amount={contract.price} /></TD>
                       <TD><ContractStatusBadge status={contract.status} /></TD>
                       <TD>{formatDate(contract.date)}</TD>
+                      <TD align="end">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="حذف قرارداد"
+                          title="حذف قرارداد"
+                          className="text-ink-3 hover:bg-danger-soft hover:text-danger"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeleteTarget(contract);
+                          }}
+                        >
+                          <Trash2 size={15} />
+                        </Button>
+                      </TD>
                     </TR>
                   ))}
                 </TBody>
@@ -160,6 +179,28 @@ export function ContractsPage() {
           </>
         )}
       </Card>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
+        title="حذف قرارداد"
+        message={
+          deleteTarget && (
+            <>
+              قرارداد با شناسه <Identifier value={deleteTarget.id} /> ({deleteTarget.vehicle_type ?? "خودرو"}) از هسته برنامه
+              حذف شود؟ این عملیات بازگشت‌پذیر نیست؛ پرداخت‌های متصل حذف نمی‌شوند و از بخش «پرداخت‌ها» قابل پیگیری هستند.
+            </>
+          )
+        }
+        confirmLabel="حذف قرارداد"
+        loading={deleteContract.isPending}
+        onConfirm={() => {
+          if (deleteTarget) {
+            deleteContract.mutate(deleteTarget.id);
+            setDeleteTarget(null);
+          }
+        }}
+      />
     </>
   );
 }

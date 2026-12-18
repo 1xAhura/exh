@@ -9,6 +9,9 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Table, TBody, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { useContracts } from "@/hooks/use-contracts";
+import { useCars } from "@/hooks/use-cars";
+import { usePeople } from "@/hooks/use-people";
+import { usePayments } from "@/hooks/use-payments";
 import { formatDateLong, groupDigits, toPersianDigits } from "@/utils/format";
 import { sumAmounts } from "@/utils/integer";
 import { isoToJalali, jalaliMonthName, todayISO } from "@/utils/jalali";
@@ -16,13 +19,27 @@ import { Identifier } from "@/components/common/value-text";
 import type { ContractSummary } from "@/types/domain";
 
 /**
- * Dashboard — every number here is derived from list_contracts (the only
- * aggregate-capable data the backend exposes). Person/car counts are not
- * computable (no list commands) and are therefore omitted.
+ * Dashboard — contract stats derive from list_contracts; person/car counts
+ * and payment KPIs derive from list_people / list_cars / list_payments. All
+ * aggregation is client-side over the full lists the backend returns.
  */
 export function DashboardPage() {
   const navigate = useNavigate();
   const { data, isPending, error, refetch } = useContracts();
+  const { data: people } = usePeople();
+  const { data: cars } = useCars();
+  const { data: payments } = usePayments();
+
+  const paymentStats = useMemo(() => {
+    if (!payments) return null;
+    const completed = payments.filter((p) => p.status === "Completed");
+    const pending = payments.filter((p) => p.status === "Pending");
+    return {
+      collected: sumAmounts(completed.map((p) => p.amount)),
+      pending: sumAmounts(pending.map((p) => p.amount)),
+      pendingCount: pending.length,
+    };
+  }, [payments]);
 
   const stats = useMemo(() => {
     if (!data) return null;
@@ -90,6 +107,18 @@ export function DashboardPage() {
         <StatCard icon={Banknote} label="تسویه‌شده" value={stats ? toPersianDigits(stats.paidCount) : "—"} tone="success" />
         <StatCard icon={Wallet} label="در جریان" value={stats ? toPersianDigits(stats.unpaidCount) : "—"} tone="warning" />
         <StatCard icon={TrendingUp} label="ارزش کل قراردادها" value={stats ? formatValue(stats.totalValue) : "—"} tone="neutral" />
+      </div>
+
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard icon={Users} label="اشخاص ثبت‌شده" value={people ? toPersianDigits(people.length) : "—"} tone="neutral" />
+        <StatCard icon={CarFront} label="خودروهای ثبت‌شده" value={cars ? toPersianDigits(cars.length) : "—"} tone="neutral" />
+        <StatCard icon={Banknote} label="مبلغ وصول‌شده" value={paymentStats ? formatValue(paymentStats.collected) : "—"} tone="success" />
+        <StatCard
+          icon={Wallet}
+          label="در انتظار وصول"
+          value={paymentStats ? `${formatValue(paymentStats.pending)} (${toPersianDigits(paymentStats.pendingCount)} مورد)` : "—"}
+          tone="warning"
+        />
       </div>
 
       <div className="mb-4 grid gap-4 lg:grid-cols-5">

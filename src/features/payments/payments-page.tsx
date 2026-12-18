@@ -1,4 +1,4 @@
-import { Info, Plus, Wallet } from "lucide-react";
+import { Eye, Plus, Trash2, Wallet } from "lucide-react";
 import { useMemo, useState } from "react";
 import { PaymentMethodBadge, PaymentStatusBadge } from "@/components/common/domain-badges";
 import { BackendDate, Identifier, MoneyText } from "@/components/common/value-text";
@@ -7,57 +7,60 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Segmented } from "@/components/ui/segmented";
-import { Table, TBody, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
-import { EmptyState } from "@/components/ui/states";
+import { Table, TableSkeleton, TBody, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
+import { EmptyState, ErrorState } from "@/components/ui/states";
+import { PaymentDetailDialog } from "./payment-detail-dialog";
 import { PaymentDraftDialog } from "./payment-draft-dialog";
 import { toCreatePayment } from "./payment-draft";
-import { useCreatePayment, useKnownPayments, useUpdatePaymentStatus } from "@/hooks/use-payments";
+import {
+  useCreatePayment,
+  useDeletePayment,
+  usePayments,
+  useUpdatePaymentStatus,
+} from "@/hooks/use-payments";
 import { formatRial, toPersianDigits } from "@/utils/format";
 import { sumAmounts } from "@/utils/integer";
-import { toastInfo } from "@/stores/toast-store";
 import type { Payment, PaymentStatus } from "@/types/domain";
 
 type StatusFilter = "all" | PaymentStatus;
 
 /**
- * Payments section.
- *
- * The backend has no list/get command for payments, so this screen shows the
- * payment records created during this session (which the backend holds in
- * memory) and changes their status via update_payment_status.
+ * Payments directory — backed by list_payments. Create through the draft
+ * dialog, settle/cancel through update_payment_status, inspect through
+ * get_payment_detail and remove through delete_payment (the backend also
+ * detaches a deleted payment from its contract).
  */
 export function PaymentsPage() {
-  const payments = useKnownPayments();
+  const { data, isPending, error, refetch } = usePayments();
   const updateStatus = useUpdatePaymentStatus();
   const createPayment = useCreatePayment();
+  const deletePayment = useDeletePayment();
   const [draftOpen, setDraftOpen] = useState(false);
+  const [detailPayment, setDetailPayment] = useState<Payment | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Payment | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Payment | null>(null);
   const [filter, setFilter] = useState<StatusFilter>("all");
 
-  const filtered = useMemo(
-    () => (filter === "all" ? payments : payments.filter((p) => p.status === filter)),
-    [payments, filter],
-  );
+  const filtered = useMemo(() => {
+    if (!data) return [];
+    return [...data]
+      .sort((a, b) => b.id - a.id)
+      .filter((p) => (filter === "all" ? true : p.status === filter));
+  }, [data, filter]);
 
   const totals = useMemo(() => {
-    const active = payments.filter((p) => p.status !== "Cancelled");
-    const collected = sumAmounts(payments.filter((p) => p.status === "Completed").map((p) => p.amount));
-    const pending = sumAmounts(payments.filter((p) => p.status === "Pending").map((p) => p.amount));
+    if (!data) return { count: 0, collected: 0, pending: 0 };
+    const active = data.filter((p) => p.status !== "Cancelled");
+    const collected = sumAmounts(data.filter((p) => p.status === "Completed").map((p) => p.amount));
+    const pending = sumAmounts(data.filter((p) => p.status === "Pending").map((p) => p.amount));
     return { count: active.length, collected, pending };
-  }, [payments]);
-
-  function notifyScope() {
-    toastInfo(
-      "فهرست کامل پرداخت‌ها در دسترس نیست",
-      "نسخه فعلی هسته برنامه فهرست کامل پرداخت‌ها را ارائه نمی‌کند؛ پرداخت‌هایی که در این نشست ثبت شده‌اند نمایش داده می‌شوند.",
-    );
-  }
+  }, [data]);
 
   return (
     <>
       <PageHeader
         title="پرداخت‌ها"
-        description="ثبت پرداخت‌های نقدی، انتقال بانکی، چک و معاوضه، و پیگیری وضعیت آن‌ها."
+        description="فهرست کامل پرداخت‌های هسته برنامه؛ نقدی، انتقال بانکی، چک و معاوضه، با پیگیری وضعیت."
         actions={
           <Button onClick={() => setDraftOpen(true)}>
             <Plus size={16} />
@@ -68,8 +71,8 @@ export function PaymentsPage() {
 
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <Card className="px-4 py-3.5">
-          <p className="text-xs text-ink-3">پرداخت‌های فعال این نشست</p>
-          <p className="mt-1.5 text-lg font-bold text-ink">{toPersianDigits(totals.count)}</p>
+          <p className="text-xs text-ink-3">پرداخت‌های فعال</p>
+          <p className="mt-1.5 text-lg font-bold text-ink">{data ? toPersianDigits(totals.count) : "—"}</p>
         </Card>
         <Card className="px-4 py-3.5">
           <p className="text-xs text-ink-3">مبلغ وصول‌شده</p>
@@ -85,33 +88,42 @@ export function PaymentsPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-ink">
             <Wallet size={16} className="text-ink-3" />
-            پرداخت‌های این نشست
-            <span className="text-xs font-normal text-ink-3">({toPersianDigits(filtered.length)} مورد)</span>
+            پرداخت‌ها
+            {data && <span className="text-xs font-normal text-ink-3">({toPersianDigits(data.length)} مورد)</span>}
           </div>
-          <div className="flex items-center gap-2">
-            <Segmented<StatusFilter>
-              size="sm"
-              ariaLabel="فیلتر وضعیت"
-              items={[
-                { value: "all", label: "همه" },
-                { value: "Pending", label: "در انتظار" },
-                { value: "Completed", label: "وصول‌شده" },
-                { value: "Cancelled", label: "لغو‌شده" },
-              ]}
-              value={filter}
-              onChange={setFilter}
-            />
-            <button
-              onClick={notifyScope}
-              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink-2"
-            >
-              <Info size={13} />
-              محدوده فهرست
-            </button>
-          </div>
+          <Segmented<StatusFilter>
+            size="sm"
+            ariaLabel="فیلتر وضعیت"
+            items={[
+              { value: "all", label: "همه" },
+              { value: "Pending", label: "در انتظار" },
+              { value: "Completed", label: "وصول‌شده" },
+              { value: "Cancelled", label: "لغو‌شده" },
+            ]}
+            value={filter}
+            onChange={setFilter}
+          />
         </div>
 
-        {payments.length === 0 ? (
+        {isPending ? (
+          <TableWrap className="px-2 pb-2">
+            <Table>
+              <THead>
+                <TR>
+                  <TH>شناسه</TH>
+                  <TH>مبلغ</TH>
+                  <TH>روش</TH>
+                  <TH>وضعیت</TH>
+                  <TH>تاریخ وصول</TH>
+                  <TH align="end">عملیات</TH>
+                </TR>
+              </THead>
+              <TableSkeleton rows={4} cols={6} />
+            </Table>
+          </TableWrap>
+        ) : error ? (
+          <ErrorState message={error.message} onRetry={() => refetch()} />
+        ) : !data || data.length === 0 ? (
           <EmptyState
             icon={Wallet}
             title="هنوز پرداختی ثبت نشده است"
@@ -135,7 +147,7 @@ export function PaymentsPage() {
               </THead>
               <TBody>
                 {filtered.map((payment) => (
-                  <TR key={payment.id}>
+                  <TR key={payment.id} onClick={() => setDetailPayment(payment)} title="مشاهده جزئیات پرداخت">
                     <TD className="text-ink-3">
                       <Identifier value={payment.id} />
                     </TD>
@@ -151,7 +163,10 @@ export function PaymentsPage() {
                           variant="ghost"
                           size="sm"
                           disabled={payment.status === "Completed" || updateStatus.isPending}
-                          onClick={() => updateStatus.mutate({ id: payment.id, status: "Completed" })}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            updateStatus.mutate({ id: payment.id, status: "Completed" });
+                          }}
                         >
                           وصول شد
                         </Button>
@@ -160,9 +175,38 @@ export function PaymentsPage() {
                           size="sm"
                           className="text-danger hover:bg-danger-soft"
                           disabled={payment.status === "Cancelled" || updateStatus.isPending}
-                          onClick={() => setCancelTarget(payment)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setCancelTarget(payment);
+                          }}
                         >
                           لغو
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="جزئیات پرداخت"
+                          title="جزئیات پرداخت"
+                          className="text-ink-3 hover:bg-surface-2 hover:text-ink"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDetailPayment(payment);
+                          }}
+                        >
+                          <Eye size={15} />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="حذف پرداخت"
+                          title="حذف پرداخت"
+                          className="text-ink-3 hover:bg-danger-soft hover:text-danger"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeleteTarget(payment);
+                          }}
+                        >
+                          <Trash2 size={15} />
                         </Button>
                       </div>
                     </TD>
@@ -179,7 +223,18 @@ export function PaymentsPage() {
         onOpenChange={setDraftOpen}
         title="ثبت پرداخت"
         submitLabel="ثبت پرداخت"
-        onSubmit={(draft) => createPayment.mutate(toCreatePayment(draft))}
+        onSubmit={(draft) =>
+          createPayment.mutate(toCreatePayment(draft), {
+            onSuccess: () => setDraftOpen(false),
+          })
+        }
+      />
+
+      <PaymentDetailDialog
+        payment={detailPayment}
+        onOpenChange={(open) => {
+          if (!open) setDetailPayment(null);
+        }}
       />
 
       <ConfirmDialog
@@ -200,6 +255,28 @@ export function PaymentsPage() {
           if (cancelTarget) {
             updateStatus.mutate({ id: cancelTarget.id, status: "Cancelled" });
             setCancelTarget(null);
+          }
+        }}
+      />
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
+        title="حذف پرداخت"
+        message={
+          deleteTarget && (
+            <>
+              پرداخت با شناسه <Identifier value={deleteTarget.id} /> به مبلغ {formatRial(deleteTarget.amount)} حذف شود؟
+              این عملیات بازگشت‌پذیر نیست؛ اگر این پرداخت به قراردادی متصل باشد، از آن قرارداد نیز جدا می‌شود.
+            </>
+          )
+        }
+        confirmLabel="حذف پرداخت"
+        loading={deletePayment.isPending}
+        onConfirm={() => {
+          if (deleteTarget) {
+            deletePayment.mutate(deleteTarget.id);
+            setDeleteTarget(null);
           }
         }}
       />

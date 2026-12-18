@@ -1,10 +1,10 @@
 /**
  * Record pickers for the contract wizard.
  *
- * The backend only supports get-by-id (no lists), so each picker offers:
- * 1) choosing among records known in this session, 2) verifying an id
- * against the backend via get_person/get_car, and 3) creating a new record
- * through the standard drawer.
+ * Backed by the backend list commands (list_people / list_cars): each picker
+ * offers 1) choosing among all records registered in the core, 2) verifying
+ * an id against the backend via get_person/get_car, and 3) creating a new
+ * record through the standard drawer.
  */
 
 import { Plus } from "lucide-react";
@@ -15,12 +15,12 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { PersonFormDrawer } from "@/features/people/person-form-drawer";
 import { CarFormDrawer } from "@/features/vehicles/car-form-drawer";
-import { useCarLookup, useKnownCars } from "@/hooks/use-cars";
-import { useKnownPeople, usePersonLookup } from "@/hooks/use-people";
+import { useCarLookup, useCars } from "@/hooks/use-cars";
+import { usePeople, usePersonLookup } from "@/hooks/use-people";
 import { cn } from "@/utils/cn";
 import { toPersianDigits } from "@/utils/format";
 
-/** Shared shell for both pickers: selected banner + tabs + lookup. */
+/** Shared shell for both pickers: selected banner + tabs. */
 function PickerShell({
   selectedLabel,
   onClear,
@@ -75,6 +75,18 @@ function useIdLookup<T>(
   return { check, busy, error, setError };
 }
 
+function ListPlaceholder({ busy, emptyText }: { busy: boolean; emptyText: string }) {
+  if (busy) {
+    return (
+      <div className="flex items-center justify-center gap-2 rounded-lg bg-surface-2 px-3 py-3 text-xs text-ink-3">
+        <Spinner size={14} />
+        در حال دریافت فهرست از هسته برنامه…
+      </div>
+    );
+  }
+  return <p className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-3">{emptyText}</p>;
+}
+
 export function PersonPicker({
   label,
   selectedId,
@@ -84,16 +96,17 @@ export function PersonPicker({
   selectedId: number | null;
   onSelect: (id: number) => void;
 }) {
-  const people = useKnownPeople();
+  const { data: people, isPending } = usePeople();
   const lookup = usePersonLookup();
-  const [tab, setTab] = useState<"list" | "id">(people.length > 0 ? "list" : "id");
+  const [tab, setTab] = useState<"list" | "id">("list");
   const [search, setSearch] = useState("");
   const [rawId, setRawId] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const { check, busy, error, setError } = useIdLookup(people, lookup);
+  const { check, busy, error, setError } = useIdLookup(people ?? [], lookup);
 
-  const selected = selectedId !== null && selectedId > 0 ? people.find((p) => p.id === selectedId) : undefined;
-  const filtered = people.filter((p) => {
+  const list = people ?? [];
+  const selected = selectedId !== null && selectedId > 0 ? list.find((p) => p.id === selectedId) : undefined;
+  const filtered = list.filter((p) => {
     const q = search.trim();
     if (!q) return true;
     return [p.name, p.national_id, p.phone_number].filter(Boolean).some((v) => String(v).includes(q));
@@ -101,9 +114,9 @@ export function PersonPicker({
 
   async function checkAndSelect() {
     if (selectedId !== null && selectedId > 0) return;
-    // Ids already known locally are selected without a backend round trip.
+    // Ids already listed are selected without a backend round trip.
     const id = Number(rawId.replace(/\D/g, ""));
-    if (id && people.some((p) => p.id === id)) {
+    if (id && list.some((p) => p.id === id)) {
       onSelect(id);
       setRawId("");
       return;
@@ -133,13 +146,13 @@ export function PersonPicker({
             <button
               type="button"
               onClick={() => setTab("list")}
-              disabled={people.length === 0}
+              disabled={isPending && list.length === 0}
               className={cn(
                 "h-7 flex-1 rounded-md text-xs font-medium transition-colors disabled:opacity-40",
                 tab === "list" ? "bg-surface text-ink shadow-card" : "text-ink-3 hover:text-ink-2",
               )}
             >
-              اشخاص ثبت‌شده ({toPersianDigits(people.length)})
+              اشخاص ثبت‌شده ({isPending ? "…" : toPersianDigits(list.length)})
             </button>
             <button
               type="button"
@@ -155,29 +168,32 @@ export function PersonPicker({
 
           {tab === "list" ? (
             <div className="space-y-2">
-              <Input placeholder="جست‌وجو…" value={search} onChange={(e) => setSearch(e.target.value)} className="h-8 text-[13px]" />
+              <Input placeholder="جست‌وجو در نام، کد ملی یا تلفن…" value={search} onChange={(e) => setSearch(e.target.value)} className="h-8 text-[13px]" />
               <div className="max-h-44 space-y-1.5 overflow-y-auto">
-                {filtered.length === 0 && (
-                  <p className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-3">شخصی یافت نشد. با «ورود شناسه» بازیابی کنید یا شخص جدید ثبت کنید.</p>
+                {list.length === 0 ? (
+                  <ListPlaceholder busy={isPending} emptyText="هنوز شخصی ثبت نشده است؛ با «ورود شناسه» بازیابی کنید یا شخص جدید ثبت کنید." />
+                ) : filtered.length === 0 ? (
+                  <p className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-3">نتیجه‌ای یافت نشد.</p>
+                ) : (
+                  filtered.map((person) => (
+                    <button
+                      key={person.id}
+                      type="button"
+                      onClick={() => onSelect(person.id)}
+                      className="flex w-full items-center justify-between rounded-lg border border-line px-3 py-2 text-[13px] text-ink-2 transition-colors hover:border-brand hover:bg-brand-soft hover:text-brand-on-soft"
+                    >
+                      <span className="font-medium text-ink">{person.name ?? "بدون نام"}</span>
+                      <span className="text-xs text-ink-3">
+                        شناسه: <Identifier value={person.id} />
+                        {person.national_id && (
+                          <>
+                            {" — "}کد ملی: <Identifier value={person.national_id} />
+                          </>
+                        )}
+                      </span>
+                    </button>
+                  ))
                 )}
-                {filtered.map((person) => (
-                  <button
-                    key={person.id}
-                    type="button"
-                    onClick={() => onSelect(person.id)}
-                    className="flex w-full items-center justify-between rounded-lg border border-line px-3 py-2 text-[13px] text-ink-2 transition-colors hover:border-brand hover:bg-brand-soft hover:text-brand-on-soft"
-                  >
-                    <span className="font-medium text-ink">{person.name ?? "بدون نام"}</span>
-                    <span className="text-xs text-ink-3">
-                      شناسه: <Identifier value={person.id} />
-                      {person.national_id && (
-                        <>
-                          {" — "}کد ملی: <Identifier value={person.national_id} />
-                        </>
-                      )}
-                    </span>
-                  </button>
-                ))}
               </div>
             </div>
           ) : (
@@ -208,7 +224,7 @@ export function PersonPicker({
             ثبت شخص جدید
           </Button>
 
-          {busy && <Spinner size={14} className="mx-auto" />}
+          {busy && tab === "id" && <Spinner size={14} className="mx-auto" />}
         </div>
       )}
 
@@ -230,25 +246,26 @@ export function CarPicker({
   selectedId: number | null;
   onSelect: (id: number) => void;
 }) {
-  const cars = useKnownCars();
+  const { data: cars, isPending } = useCars();
   const lookup = useCarLookup();
-  const [tab, setTab] = useState<"list" | "id">(cars.length > 0 ? "list" : "id");
+  const [tab, setTab] = useState<"list" | "id">("list");
   const [search, setSearch] = useState("");
   const [rawId, setRawId] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const { check, busy, error, setError } = useIdLookup(cars, lookup);
+  const { check, busy, error, setError } = useIdLookup(cars ?? [], lookup);
 
-  const selected = selectedId !== null && selectedId > 0 ? cars.find((c) => c.id === selectedId) : undefined;
-  const filtered = cars.filter((c) => {
+  const list = cars ?? [];
+  const selected = selectedId !== null && selectedId > 0 ? list.find((c) => c.id === selectedId) : undefined;
+  const filtered = list.filter((c) => {
     const q = search.trim();
     if (!q) return true;
-    return [c.vehicle_type, c.license_plate, c.chassis_number].filter(Boolean).some((v) => String(v).includes(q));
+    return [c.vehicle_type, c.license_plate, c.production_year, c.color].filter(Boolean).some((v) => String(v).includes(q));
   });
 
   async function checkAndSelect() {
     if (selectedId !== null && selectedId > 0) return;
     const id = Number(rawId.replace(/\D/g, ""));
-    if (id && cars.some((c) => c.id === id)) {
+    if (id && list.some((c) => c.id === id)) {
       onSelect(id);
       setRawId("");
       return;
@@ -282,13 +299,13 @@ export function CarPicker({
             <button
               type="button"
               onClick={() => setTab("list")}
-              disabled={cars.length === 0}
+              disabled={isPending && list.length === 0}
               className={cn(
                 "h-7 flex-1 rounded-md text-xs font-medium transition-colors disabled:opacity-40",
                 tab === "list" ? "bg-surface text-ink shadow-card" : "text-ink-3 hover:text-ink-2",
               )}
             >
-              خودروهای ثبت‌شده ({toPersianDigits(cars.length)})
+              خودروهای ثبت‌شده ({isPending ? "…" : toPersianDigits(list.length)})
             </button>
             <button
               type="button"
@@ -304,22 +321,28 @@ export function CarPicker({
 
           {tab === "list" ? (
             <div className="space-y-2">
-              <Input placeholder="جست‌وجو…" value={search} onChange={(e) => setSearch(e.target.value)} className="h-8 text-[13px]" />
+              <Input placeholder="جست‌وجو در نوع، پلاک یا سال…" value={search} onChange={(e) => setSearch(e.target.value)} className="h-8 text-[13px]" />
               <div className="max-h-44 space-y-1.5 overflow-y-auto">
-                {filtered.length === 0 && (
-                  <p className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-3">خودرویی یافت نشد. با «ورود شناسه» بازیابی کنید یا خودرو جدید ثبت کنید.</p>
+                {list.length === 0 ? (
+                  <ListPlaceholder busy={isPending} emptyText="هنوز خودرویی ثبت نشده است؛ با «ورود شناسه» بازیابی کنید یا خودرو جدید ثبت کنید." />
+                ) : filtered.length === 0 ? (
+                  <p className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-3">نتیجه‌ای یافت نشد.</p>
+                ) : (
+                  filtered.map((car) => (
+                    <button
+                      key={car.id}
+                      type="button"
+                      onClick={() => onSelect(car.id)}
+                      className="flex w-full items-center justify-between rounded-lg border border-line px-3 py-2 text-[13px] text-ink-2 transition-colors hover:border-brand hover:bg-brand-soft hover:text-brand-on-soft"
+                    >
+                      <span className="font-medium text-ink">{car.vehicle_type ?? "خودرو"}</span>
+                      <span className="text-xs text-ink-3">
+                        شناسه: <Identifier value={car.id} />
+                        {car.license_plate && ` — پلاک: ${car.license_plate}`}
+                      </span>
+                    </button>
+                  ))
                 )}
-                {filtered.map((car) => (
-                  <button
-                    key={car.id}
-                    type="button"
-                    onClick={() => onSelect(car.id)}
-                    className="flex w-full items-center justify-between rounded-lg border border-line px-3 py-2 text-[13px] text-ink-2 transition-colors hover:border-brand hover:bg-brand-soft hover:text-brand-on-soft"
-                  >
-                    <span className="font-medium text-ink">{car.vehicle_type ?? "خودرو"}</span>
-                    <span className="text-xs text-ink-3">شناسه: <Identifier value={car.id} /></span>
-                  </button>
-                ))}
               </div>
             </div>
           ) : (
@@ -350,7 +373,7 @@ export function CarPicker({
             ثبت خودرو جدید
           </Button>
 
-          {busy && <Spinner size={14} className="mx-auto" />}
+          {busy && tab === "id" && <Spinner size={14} className="mx-auto" />}
         </div>
       )}
 

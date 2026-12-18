@@ -1,35 +1,56 @@
 /**
- * Data hooks for payments. There is no backend list/get for payments, so the
- * session store (fed by our own create calls) is the only payment directory;
- * status changes go through the backend and are mirrored into the store.
+ * Data hooks for payments. The backend (list_payments) is the source of
+ * truth for the directory; get_payment_detail adds the owning-contract
+ * summary for any payment.
  */
 
-import { useMutation } from "@tanstack/react-query";
-import { useMemo } from "react";
-import { createPayment, updatePaymentStatus } from "@/services/tauri/payments.service";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  createPayment,
+  updatePaymentStatus,
+  deletePayment,
+  getPaymentDetail,
+  listPayments,
+} from "@/services/tauri/payments.service";
 import type { CreatePayment, Payment, PaymentStatus } from "@/types/domain";
-import { useSessionStore, sessionPayments } from "@/stores/session-store";
+import { queryKeys } from "@/lib/query-client";
 import { toastError, toastSuccess } from "@/stores/toast-store";
 
-export function useKnownPayments(): Payment[] {
-  const payments = useSessionStore((s) => s.payments);
-  return useMemo(() => sessionPayments(payments), [payments]);
+/** All payments known to the backend (list_payments). */
+export function usePayments() {
+  return useQuery({
+    queryKey: queryKeys.payments,
+    queryFn: listPayments,
+  });
 }
 
-export function useSessionPayment(id: number | null) {
-  return useSessionStore((s) => (id === null ? undefined : s.payments[id]));
+/** Payment facts + the contract referencing it (get_payment_detail). */
+export function usePaymentDetail(id: number | null) {
+  return useQuery({
+    queryKey: queryKeys.paymentDetail(id ?? -1),
+    queryFn: () => getPaymentDetail(id as number),
+    enabled: id !== null,
+    retry: false,
+  });
+}
+
+/** Finds a payment inside the loaded payments list (undefined while loading). */
+export function usePaymentFromList(id: number | null): Payment | undefined {
+  const { data } = usePayments();
+  if (!data || id === null) return undefined;
+  return data.find((p) => p.id === id);
 }
 
 /**
- * Creates a payment and stores the exact record the backend now holds
- * (backend assigns only the id; everything else is echoed as sent).
+ * Creates a payment. The payments list query is invalidated so directories
+ * and pickers pick the record up immediately.
  */
 export function useCreatePayment(onCreated?: (paymentId: number) => void) {
-  const addPayment = useSessionStore((s) => s.addPayment);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (payment: CreatePayment) => createPayment(payment),
-    onSuccess: (id, payload) => {
-      addPayment({ id, ...payload });
+    onSuccess: (id) => {
+      qc.invalidateQueries({ queryKey: queryKeys.payments });
       toastSuccess("پرداخت ثبت شد", `شناسه پرداخت: ${id}`);
       onCreated?.(id);
     },
@@ -40,16 +61,40 @@ export function useCreatePayment(onCreated?: (paymentId: number) => void) {
 }
 
 export function useUpdatePaymentStatus() {
-  const update = useSessionStore((s) => s.updatePaymentStatus);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, status }: { id: number; status: PaymentStatus }) =>
       updatePaymentStatus(id, status),
     onSuccess: (_data, { id, status }) => {
-      update(id, status);
-      toastSuccess("وضعیت پرداخت به‌روزرسانی شد", `شناسه پرداخت: ${id}`);
+      qc.invalidateQueries({ queryKey: queryKeys.payments });
+      qc.invalidateQueries({ queryKey: queryKeys.paymentDetail(id) });
+      toastSuccess(
+        "وضعیت پرداخت به‌روزرسانی شد",
+        `شناسه پرداخت: ${id} — ${status === "Completed" ? "وصول‌شده" : status === "Cancelled" ? "لغو‌شده" : "در انتظار"}`,
+      );
     },
     onError: (error: Error) => {
       toastError("به‌روزرسانی وضعیت ناموفق بود", error.message);
+    },
+  });
+}
+
+export function useDeletePayment(onDeleted?: () => void) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => deletePayment(id),
+    onSuccess: (_data, id) => {
+      qc.removeQueries({ queryKey: queryKeys.paymentDetail(id) });
+      // The backend also detaches the payment from its contract.
+      qc.invalidateQueries({ queryKey: queryKeys.payments });
+      // Refresh every cached contract detail (["contract", id] prefix).
+      qc.invalidateQueries({ queryKey: ["contract"] });
+      qc.invalidateQueries({ queryKey: queryKeys.contracts });
+      toastSuccess("پرداخت حذف شد", `شناسه پرداخت: ${id}`);
+      onDeleted?.();
+    },
+    onError: (error: Error) => {
+      toastError("حذف پرداخت ناموفق بود", error.message);
     },
   });
 }

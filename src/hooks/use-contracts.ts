@@ -1,10 +1,11 @@
 /**
- * Data hooks for contracts — the only entity the backend lists.
+ * Data hooks for contracts. list_contracts is the directory; get_contract
+ * the detail record. Deletion mirrors delete_contract.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { createContract, getContract, listContracts, updateContractStatus } from "@/services/tauri/contracts.service";
+import { createContract, deleteContract, getContract, listContracts, updateContractStatus } from "@/services/tauri/contracts.service";
 import type { ContractStatus, CreateContract } from "@/types/domain";
 import { queryKeys } from "@/lib/query-client";
 import { toastError, toastSuccess } from "@/stores/toast-store";
@@ -35,6 +36,8 @@ export function useCreateContract(onCreated?: (contractId: number) => void) {
     mutationFn: (contract: CreateContract) => createContract(contract),
     onSuccess: (id) => {
       qc.invalidateQueries({ queryKey: queryKeys.contracts });
+      // Wizard-created payments and payment-status choices show up here.
+      qc.invalidateQueries({ queryKey: queryKeys.payments });
       toastSuccess("قرارداد ثبت شد", `شناسه قرارداد: ${id}`);
       onCreated?.(id);
     },
@@ -56,6 +59,23 @@ export function useUpdateContractStatus() {
     },
     onError: (error: Error) => {
       toastError("به‌روزرسانی وضعیت ناموفق بود", error.message);
+    },
+  });
+}
+
+export function useDeleteContract(onDeleted?: (id: number) => void) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => deleteContract(id),
+    onSuccess: (_data, id) => {
+      qc.removeQueries({ queryKey: queryKeys.contract(id) });
+      qc.removeQueries({ queryKey: queryKeys.contractSummary(id) });
+      qc.invalidateQueries({ queryKey: queryKeys.contracts });
+      toastSuccess("قرارداد حذف شد", `شناسه قرارداد: ${id}`);
+      onDeleted?.(id);
+    },
+    onError: (error: Error) => {
+      toastError("حذف قرارداد ناموفق بود", error.message);
     },
   });
 }

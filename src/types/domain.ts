@@ -125,5 +125,32 @@ export interface ContractSummary {
   date: ISODate;
 }
 
+/** Exact mirror of the Rust `PersonSummary` struct (list_people response). */
+export interface PersonSummary {
+  id: number;
+  name: string | null;
+  national_id: string | null;
+  phone_number: string | null;
+}
+
+/** Exact mirror of the Rust `CarSummary` struct (list_cars response). */
+export interface CarSummary {
+  id: number;
+  vehicle_type: string | null;
+  production_year: string | null;
+  color: string | null;
+  license_plate: string | null;
+}
+
+/** Exact mirror of the Rust `PaymentDetail` struct (get_payment_detail response). */
+export interface PaymentDetail {
+  amount: number;
+  method: PaymentMethod;
+  paid_at: ISODate | null;
+  status: PaymentStatus;
+  /** Contract that references this payment, or null when unattached. */
+  contract_summary: ContractSummary | null;
+}
+
 /** Discriminator tag stored next to a payment staged inside the new-contract wizard. */
 export type StagedMethodTag = "Cash" | "BankTransfer" | "Check" | "CarExchange";

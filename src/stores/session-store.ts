@@ -18,7 +18,6 @@ interface SessionState {
   addPerson: (person: Person) => void;
   addCar: (car: Car) => void;
   addPayment: (payment: Payment) => void;
-  updatePaymentStatus: (id: number, status: Payment["status"]) => void;
 }
 
 export const useSessionStore = create<SessionState>((set) => ({
@@ -28,12 +27,6 @@ export const useSessionStore = create<SessionState>((set) => ({
   addPerson: (person) => set((s) => ({ people: { ...s.people, [person.id]: person } })),
   addCar: (car) => set((s) => ({ cars: { ...s.cars, [car.id]: car } })),
   addPayment: (payment) => set((s) => ({ payments: { ...s.payments, [payment.id]: payment } })),
-  updatePaymentStatus: (id, status) =>
-    set((s) => {
-      const existing = s.payments[id];
-      if (!existing) return s;
-      return { payments: { ...s.payments, [id]: { ...existing, status } } };
-    }),
 }));
 
 /**

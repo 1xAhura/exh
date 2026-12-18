@@ -1,71 +1,50 @@
-import { Info, Plus, Search, Users } from "lucide-react";
-import { useState } from "react";
+import { Plus, Search, Trash2, Users } from "lucide-react";
+import { useMemo, useState } from "react";
 import { Identifier } from "@/components/common/value-text";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody } from "@/components/ui/card";
-import { Field } from "@/components/ui/field";
+import { Card } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
-import { Table, TBody, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
-import { EmptyState } from "@/components/ui/states";
+import { Table, TableSkeleton, TBody, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
+import { EmptyState, ErrorState } from "@/components/ui/states";
 import { PersonDetailDialog } from "./person-detail-dialog";
 import { PersonFormDrawer } from "./person-form-drawer";
-import { useKnownPeople, usePersonLookup } from "@/hooks/use-people";
+import { useDeletePerson, usePeople } from "@/hooks/use-people";
 import { toPersianDigits } from "@/utils/format";
-import { toastError, toastInfo, toastSuccess } from "@/stores/toast-store";
+import type { Person, PersonSummary } from "@/types/domain";
 
 /**
- * People section.
- *
- * The backend has no "list all people" command (only get-by-id), so this
- * screen is scoped to the records registered or fetched during this session.
- * That scope is stated openly in the UI instead of pretending to be a full
- * directory.
+ * People directory — backed by list_people. Search runs client-side over
+ * the loaded summaries; details, editing and deletion go through
+ * get_person / update_person / delete_person.
  */
 export function PeoplePage() {
-  const people = useKnownPeople();
-  const lookup = usePersonLookup();
+  const { data, isPending, error, refetch } = usePeople();
+  const deletePerson = useDeletePerson();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  /** Full record handed over from the detail dialog for editing. */
+  const [editPerson, setEditPerson] = useState<Person | null>(null);
   const [detailId, setDetailId] = useState<number | null>(null);
-  const [lookupValue, setLookupValue] = useState("");
-  const [lookupBusy, setLookupBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<PersonSummary | null>(null);
   const [search, setSearch] = useState("");
 
-  const filtered = people.filter((p) => {
+  const filtered = useMemo(() => {
+    if (!data) return [];
     const q = search.trim();
-    if (!q) return true;
-    return [p.name, p.father_name, p.national_id, p.phone_number]
-      .filter(Boolean)
-      .some((v) => String(v).includes(q));
-  });
-
-  async function runLookup() {
-    const id = Number(lookupValue.replace(/\D/g, ""));
-    if (!id || lookupBusy) return;
-    setLookupBusy(true);
-    try {
-      const person = await lookup(id);
-      toastSuccess("شخص یافت شد", person.name ?? undefined);
-      setLookupValue("");
-    } catch (error) {
-      toastError((error as Error).message);
-    } finally {
-      setLookupBusy(false);
-    }
-  }
-
-  function notifyScope() {
-    toastInfo(
-      "فهرست کامل اشخاص در دسترس نیست",
-      "نسخه فعلی هسته برنامه فهرست کامل اشخاص را ارائه نمی‌کند؛ اشخاصی که در این نشست ثبت یا فراخوانی شده‌اند نمایش داده می‌شوند.",
-    );
-  }
+    return [...data]
+      .sort((a, b) => b.id - a.id)
+      .filter((p) => {
+        if (!q) return true;
+        return [p.name, p.national_id, p.phone_number].filter(Boolean).some((v) => String(v).includes(q));
+      });
+  }, [data, search]);
 
   return (
     <>
       <PageHeader
         title="اشخاص"
-        description="ثبت خریداران و فروشندگان و مراجعه به مشخصات آن‌ها."
+        description="فهرست کامل اشخاص ثبت‌شده در هسته برنامه؛ خریداران و فروشندگان قراردادها."
         actions={
           <Button onClick={() => setDrawerOpen(true)}>
             <Plus size={16} />
@@ -74,66 +53,45 @@ export function PeoplePage() {
         }
       />
 
-      <Card className="mb-5">
-        <CardBody className="flex flex-col gap-2.5 py-3.5 sm:flex-row sm:items-end">
-          <div className="grid flex-1 gap-2 sm:grid-cols-[140px_1fr_auto] sm:items-center">
-            <Field label="مراجعه با شناسه" htmlFor="lookup-id" className="sm:col-span-1">
-              <Input
-                id="lookup-id"
-                dir="ltr"
-                className="text-end"
-                inputMode="numeric"
-                placeholder="مثلاً ۳"
-                value={lookupValue}
-                onChange={(e) => setLookupValue(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") runLookup();
-                }}
-              />
-            </Field>
-            <p className="text-xs leading-5 text-ink-3 sm:pb-2.5 sm:pt-4">
-              شناسه‌ای که هنگام ثبت شخص دریافت کرده‌اید را وارد کنید تا مشخصات از هسته برنامه بازخوانی شود.
-            </p>
-            <Button variant="secondary" onClick={runLookup} loading={lookupBusy} className="h-9 self-end">
-              <Search size={15} />
-              بازیابی
-            </Button>
-          </div>
-        </CardBody>
-      </Card>
-
       <Card>
-        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
-          <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-            <Users size={16} className="text-ink-3" />
-            اشخاص این نشست
-            <span className="text-xs font-normal text-ink-3">({toPersianDigits(filtered.length)} نفر)</span>
-          </div>
-          <button
-            onClick={notifyScope}
-            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink-2"
-          >
-            <Info size={13} />
-            محدوده فهرست
-          </button>
-        </div>
-
-        {people.length > 0 && (
-          <div className="px-4 pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+          <div className="flex flex-1 items-center gap-3">
+            <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+              <Users size={16} className="text-ink-3" />
+              <span className="hidden md:inline">اشخاص</span>
+              {data && <span className="text-xs font-normal text-ink-3">({toPersianDigits(data.length)} نفر)</span>}
+            </div>
             <Input
               placeholder="جست‌وجو در نام، کد ملی یا تلفن…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="max-w-xs"
+              className="max-w-[260px]"
             />
           </div>
-        )}
+        </div>
 
-        {people.length === 0 ? (
+        {isPending ? (
+          <TableWrap className="px-2 pb-2">
+            <Table>
+              <THead>
+                <TR>
+                  <TH>شناسه</TH>
+                  <TH>نام</TH>
+                  <TH>کد ملی</TH>
+                  <TH>تلفن</TH>
+                  <TH align="end">عملیات</TH>
+                </TR>
+              </THead>
+              <TableSkeleton rows={4} cols={5} />
+            </Table>
+          </TableWrap>
+        ) : error ? (
+          <ErrorState message={error.message} onRetry={() => refetch()} />
+        ) : !data || data.length === 0 ? (
           <EmptyState
             icon={Users}
             title="هنوز شخصی ثبت نشده است"
-            description="برای شروع، مشخصات فروشنده یا خریدار را ثبت کنید. اشخاصی که در این نشست ثبت یا فراخوانی شوند همین‌جا فهرست می‌شوند."
+            description="مشخصات فروشنده یا خریدار را ثبت کنید تا در قراردادها قابل انتخاب باشد."
             action={<Button onClick={() => setDrawerOpen(true)}><Plus size={16} />افزودن شخص</Button>}
           />
         ) : filtered.length === 0 ? (
@@ -145,7 +103,6 @@ export function PeoplePage() {
                 <TR>
                   <TH>شناسه</TH>
                   <TH>نام</TH>
-                  <TH>نام پدر</TH>
                   <TH>کد ملی</TH>
                   <TH>تلفن</TH>
                   <TH align="end">عملیات</TH>
@@ -153,12 +110,11 @@ export function PeoplePage() {
               </THead>
               <TBody>
                 {filtered.map((person) => (
-                  <TR key={person.id} onClick={() => setDetailId(person.id)}>
+                  <TR key={person.id} onClick={() => setDetailId(person.id)} title="مشاهده جزئیات شخص">
                     <TD className="text-ink-3">
                       <Identifier value={person.id} />
                     </TD>
                     <TD className="font-medium text-ink">{person.name ?? "بدون نام"}</TD>
-                    <TD>{person.father_name ?? "—"}</TD>
                     <TD>
                       <Identifier value={person.national_id} />
                     </TD>
@@ -166,16 +122,31 @@ export function PeoplePage() {
                       <Identifier value={person.phone_number} />
                     </TD>
                     <TD align="end">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setDetailId(person.id);
-                        }}
-                      >
-                        مشاهده
-                      </Button>
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDetailId(person.id);
+                          }}
+                        >
+                          مشاهده
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="حذف شخص"
+                          title="حذف شخص"
+                          className="text-ink-3 hover:bg-danger-soft hover:text-danger"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeleteTarget(person);
+                          }}
+                        >
+                          <Trash2 size={15} />
+                        </Button>
+                      </div>
                     </TD>
                   </TR>
                 ))}
@@ -183,10 +154,66 @@ export function PeoplePage() {
             </Table>
           </TableWrap>
         )}
+        {data && data.length > 0 && (
+          <div className="border-t border-line px-4 py-2.5 text-xs text-ink-3">
+            برای مشاهده جزئیات، ویرایش یا حذف، از کلیک روی ردیف استفاده کنید.
+          </div>
+        )}
       </Card>
 
-      <PersonFormDrawer open={drawerOpen} onOpenChange={setDrawerOpen} />
-      <PersonDetailDialog personId={detailId} onOpenChange={() => setDetailId(null)} />
+      {/* Create + edit share one drawer (edit receives the full record). */}
+      <PersonFormDrawer
+        key={editPerson ? `edit-${editPerson.id}` : "create"}
+        open={drawerOpen || editPerson !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDrawerOpen(false);
+            setEditPerson(null);
+          }
+        }}
+        person={editPerson}
+        onCreated={() => setDrawerOpen(false)}
+      />
+
+      <PersonDetailDialog
+        personId={detailId}
+        onOpenChange={(open) => {
+          if (!open) setDetailId(null);
+        }}
+        onEdit={(person) => {
+          setDetailId(null);
+          setEditPerson(person);
+        }}
+        onDelete={(person) => {
+          setDetailId(null);
+          setDeleteTarget(person);
+        }}
+      />
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title="حذف شخص"
+        message={
+          deleteTarget && (
+            <>
+              شخص «{deleteTarget.name ?? "بدون نام"}» با شناسه <Identifier value={deleteTarget.id} /> از هسته برنامه حذف
+              شود؟ این عملیات بازگشت‌پذیر نیست. اگر این شخص در قراردادی خریدار یا فروشنده باشد، آن قرارداد دیگر قابل
+              نمایش نخواهد بود.
+            </>
+          )
+        }
+        confirmLabel="حذف شخص"
+        loading={deletePerson.isPending}
+        onConfirm={() => {
+          if (deleteTarget) {
+            deletePerson.mutate(deleteTarget.id);
+            setDeleteTarget(null);
+          }
+        }}
+      />
     </>
   );
 }

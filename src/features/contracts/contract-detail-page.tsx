@@ -1,4 +1,4 @@
-import { ArrowRight, FileText, Info, Printer, RefreshCw } from "lucide-react";
+import { ArrowRight, FileText, Info, Printer, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ContractStatusBadge, CONTRACT_TYPE_LABELS, PaymentMethodBadge, PaymentStatusBadge } from "@/components/common/domain-badges";
@@ -6,28 +6,30 @@ import { CarSummaryCard, PersonSummaryCard } from "@/components/common/summary-c
 import { BackendDate, Identifier, MoneyText } from "@/components/common/value-text";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { Table, TBody, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { ErrorState } from "@/components/ui/states";
 import { ContractDocument } from "./contract-document";
 import { useCar } from "@/hooks/use-cars";
-import { useContract, useUpdateContractStatus } from "@/hooks/use-contracts";
+import { useContract, useDeleteContract, useUpdateContractStatus } from "@/hooks/use-contracts";
 import { usePerson } from "@/hooks/use-people";
-import { useSessionPayment } from "@/hooks/use-payments";
+import { usePaymentFromList } from "@/hooks/use-payments";
 import { formatTime, toPersianDigits } from "@/utils/format";
 
 /**
  * Contract detail: composed from get_contract + get_person(s) + get_car, the
- * exact read commands the backend provides. Payment details come from the
- * session store (backend has no get_payment); unknown payment ids are shown
- * as ids only, never fabricated.
+ * exact read commands the backend provides. Connected payments are looked up
+ * inside the loaded payments list (list_payments); unknown payment ids are
+ * shown as ids only, never fabricated.
  */
 export function ContractDetailPage() {
   const params = useParams();
   const contractId = params.id ? Number(params.id) : null;
   const navigate = useNavigate();
   const updateStatus = useUpdateContractStatus();
+  const deleteContract = useDeleteContract(() => navigate("/contracts"));
 
   const { data: contract, isPending, error, refetch } = useContract(contractId);
 
@@ -36,6 +38,7 @@ export function ContractDetailPage() {
   const { data: car } = useCar(contract?.car_id ?? null);
 
   const [docOpen, setDocOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   if (isPending) {
     return (
@@ -101,6 +104,16 @@ export function ContractDetailPage() {
           >
             {contract.status === "Paid" ? "علامت‌گذاری به‌عنوان تسویه‌نشده" : "علامت‌گذاری به‌عنوان تسویه‌شده"}
           </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="حذف قرارداد"
+            title="حذف قرارداد"
+            className="text-ink-3 hover:bg-danger-soft hover:text-danger"
+            onClick={() => setDeleteOpen(true)}
+          >
+            <Trash2 size={15} />
+          </Button>
         </div>
       </div>
 
@@ -145,6 +158,24 @@ export function ContractDetailPage() {
           </CardBody>
         </Card>
       </div>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="حذف قرارداد"
+        message={
+          <>
+            قرارداد با شناسه <Identifier value={contract.id} /> از هسته برنامه حذف شود؟ این عملیات بازگشت‌پذیر نیست؛
+            پرداخت‌های متصل به قرارداد حذف نمی‌شوند و از بخش «پرداخت‌ها» قابل پیگیری خواهند بود.
+          </>
+        }
+        confirmLabel="حذف قرارداد"
+        loading={deleteContract.isPending}
+        onConfirm={() => {
+          setDeleteOpen(false);
+          if (contract) deleteContract.mutate(contract.id);
+        }}
+      />
 
       <Dialog open={docOpen} onOpenChange={setDocOpen}>
         <DialogContent
@@ -211,12 +242,14 @@ function PaymentSection({ paymentIds }: { paymentIds: number[] }) {
 }
 
 function PaymentRow({ id }: { id: number }) {
-  const payment = useSessionPayment(id);
+  const payment = usePaymentFromList(id);
   if (!payment) {
     return (
       <TR>
         <TD><Identifier value={id} /></TD>
-        <TD className="text-ink-3" colSpan={4}>جزئیات این پرداخت در این نشست در دسترس نیست.</TD>
+        <TD className="text-ink-3" colSpan={4}>
+          جزئیات این پرداخت در فهرست پرداخت‌ها یافت نشد؛ شناسه آن از هسته برنامه دریافت شده است.
+        </TD>
       </TR>
     );
   }
