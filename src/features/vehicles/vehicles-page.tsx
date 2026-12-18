@@ -1,5 +1,6 @@
 import { CarFront, Plus, Search, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { PlateText } from "@/components/common/license-plate";
 import { Identifier } from "@/components/common/value-text";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -11,7 +12,7 @@ import { EmptyState, ErrorState } from "@/components/ui/states";
 import { CarDetailDialog } from "./car-detail-dialog";
 import { CarFormDrawer } from "./car-form-drawer";
 import { useCars, useDeleteCar } from "@/hooks/use-cars";
-import { toPersianDigits } from "@/utils/format";
+import { toLatinDigits, toPersianDigits } from "@/utils/format";
 import type { Car, CarSummary } from "@/types/domain";
 
 /**
@@ -36,9 +37,10 @@ export function VehiclesPage() {
       .sort((a, b) => b.id - a.id)
       .filter((c) => {
         if (!q) return true;
+        // Plate digits may be searched in Persian or Latin digits.
         return [c.vehicle_type, c.license_plate, c.production_year, c.color]
           .filter(Boolean)
-          .some((v) => String(v).includes(q));
+          .some((v) => toLatinDigits(String(v)).includes(toLatinDigits(q)));
       });
   }, [data, search]);
 
@@ -119,7 +121,7 @@ export function VehiclesPage() {
                       <Identifier value={car.id} />
                     </TD>
                     <TD className="font-medium text-ink">{car.vehicle_type ?? "—"}</TD>
-                    <TD>{car.license_plate ?? "—"}</TD>
+                    <TD><PlateText value={car.license_plate} /></TD>
                     <TD>{car.production_year ?? "—"}</TD>
                     <TD>{car.color ?? "—"}</TD>
                     <TD align="end">

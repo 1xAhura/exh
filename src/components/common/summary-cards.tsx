@@ -4,7 +4,8 @@
  */
 
 import { Badge } from "@/components/ui/badge";
-import { Identifier } from "./value-text";
+import { PlateText } from "@/components/common/license-plate";
+import { Identifier, MoneyText } from "./value-text";
 import type { Car, Person } from "@/types/domain";
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
@@ -50,7 +51,10 @@ export function CarSummaryCard({ car }: { car: Car }) {
         </Badge>
       </div>
       <div className="grid gap-1.5">
-        {car.license_plate && <Row label="پلاک" value={car.license_plate} />}
+        {car.purchase_price !== null && (
+          <Row label="قیمت خرید اولیه" value={<MoneyText amount={car.purchase_price} />} />
+        )}
+        {car.license_plate && <Row label="پلاک" value={<PlateText value={car.license_plate} />} />}
         {car.production_year && <Row label="سال تولید" value={car.production_year} />}
         {car.color && <Row label="رنگ" value={car.color} />}
         {car.chassis_number && (

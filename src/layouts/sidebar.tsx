@@ -50,12 +50,6 @@ export function Sidebar() {
           </NavLink>
         ))}
       </nav>
-
-      <div className="border-t border-line px-4 py-3">
-        <p className="text-[11px] leading-5 text-ink-3">
-          نسخه ۱٫۰٫۰ — داده‌ها در حافظه برنامه نگهداری می‌شوند
-        </p>
-      </div>
     </aside>
   );
 }

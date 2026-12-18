@@ -10,6 +10,7 @@
 
 import { useMemo } from "react";
 import { CONTRACT_TYPE_LABELS, METHOD_LABELS, methodTag, PaymentStatusBadge } from "@/components/common/domain-badges";
+import { PlateText } from "@/components/common/license-plate";
 import { Identifier, MoneyText } from "@/components/common/value-text";
 import { formatDateLong, formatRial, formatTime, groupDigits, toPersianDigits } from "@/utils/format";
 import { useSessionStore } from "@/stores/session-store";
@@ -93,7 +94,7 @@ export function ContractDocument({ contract, seller, buyer, car }: ContractDocum
           <DocRow label="شماره شاسی" value={<Identifier value={car?.chassis_number} />} />
           <DocRow label="سال تولید" value={car?.production_year ?? "—"} />
           <DocRow label="رنگ" value={car?.color ?? "—"} />
-          <DocRow label="پلاک خودرو" value={car?.license_plate ?? "—"} />
+          <DocRow label="پلاک خودرو" value={<PlateText value={car?.license_plate} />} />
           <DocRow
             label="تحویل"
             value={

@@ -1,4 +1,4 @@
-import { Banknote, CarFront, FileText, Plus, TrendingUp, Users, Wallet } from "lucide-react";
+import { Banknote, CarFront, Coins, FileText, Plus, TrendingUp, Users, Wallet } from "lucide-react";
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { ContractStatusBadge } from "@/components/common/domain-badges";
@@ -8,7 +8,7 @@ import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Table, TBody, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { EmptyState, ErrorState } from "@/components/ui/states";
-import { useContracts } from "@/hooks/use-contracts";
+import { useContracts, useDealershipProfitSummary } from "@/hooks/use-contracts";
 import { useCars } from "@/hooks/use-cars";
 import { usePeople } from "@/hooks/use-people";
 import { usePayments } from "@/hooks/use-payments";
@@ -28,6 +28,7 @@ export function DashboardPage() {
   const { data, isPending, error, refetch } = useContracts();
   const { data: people } = usePeople();
   const { data: cars } = useCars();
+  const { data: profitSummary } = useDealershipProfitSummary();
   const { data: payments } = usePayments();
 
   const paymentStats = useMemo(() => {
@@ -118,6 +119,22 @@ export function DashboardPage() {
           label="در انتظار وصول"
           value={paymentStats ? `${formatValue(paymentStats.pending)} (${toPersianDigits(paymentStats.pendingCount)} مورد)` : "—"}
           tone="warning"
+        />
+      </div>
+
+      {/* Profit KPIs — computed by the backend (get_dealership_profit_summary). */}
+      <div className="mb-4 grid grid-cols-2 gap-3">
+        <StatCard
+          icon={TrendingUp}
+          label="سود خالص نمایشگاه"
+          value={profitSummary ? formatValue(profitSummary.total_profit) : "—"}
+          tone={profitSummary && profitSummary.total_profit < 0 ? "danger" : "success"}
+        />
+        <StatCard
+          icon={Coins}
+          label="جمع کمیسیون‌ها"
+          value={profitSummary ? formatValue(profitSummary.total_commission) : "—"}
+          tone="brand"
         />
       </div>
 
@@ -226,6 +243,7 @@ const TONE_CLASSES = {
   brand: "bg-brand-soft text-brand-on-soft",
   success: "bg-success-soft text-success",
   warning: "bg-warning-soft text-warning",
+  danger: "bg-danger-soft text-danger",
   neutral: "bg-surface-2 text-ink-2",
 } as const;
 

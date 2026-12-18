@@ -19,6 +19,10 @@ export const queryKeys = {
   contracts: ["contracts"] as const,
   contract: (id: number) => ["contract", id] as const,
   contractSummary: (id: number) => ["contract-summary", id] as const,
+  contractProfit: (id: number) => ["contract-profit", id] as const,
+  /** Prefix matching every contract's profit report — used to refresh them all. */
+  contractProfitPrefix: ["contract-profit"] as const,
+  profitSummary: ["profit-summary"] as const,
   people: ["people"] as const,
   person: (id: number) => ["person", id] as const,
   cars: ["cars"] as const,

@@ -41,6 +41,8 @@ export interface Car {
   production_year: string | null;
   color: string | null;
   license_plate: string | null;
+  /** Initial purchase price in IRR — basis of the dealership profit calc. */
+  purchase_price: number | null;
 }
 
 /** Exact mirror of the Rust `CreateCar` struct. */
@@ -103,6 +105,8 @@ export interface Contract {
   contract_type: ContractType;
   date: ISODate;
   price: number;
+  /** Dealership commission percent of the contract price, e.g. 0.5 = 0.5%. */
+  commission_percent: number | null;
   payments: number[];
   status: ContractStatus;
   delivery_date: ISODate | null;
@@ -150,6 +154,31 @@ export interface PaymentDetail {
   status: PaymentStatus;
   /** Contract that references this payment, or null when unattached. */
   contract_summary: ContractSummary | null;
+}
+
+/**
+ * Exact mirror of the Rust `ProfitReport` struct (get_contract_profit
+ * response). Profit = (selling price − initial purchase price) + commission.
+ * When the car has no purchase_price, price_difference and total_profit
+ * are null — the report is then only partially computable.
+ */
+export interface ProfitReport {
+  contract_id: number;
+  selling_price: number;
+  purchase_price: number | null;
+  /** Can be negative (sold below purchase price = loss). */
+  price_difference: number | null;
+  commission_percent: number | null;
+  commission_amount: number | null;
+  total_profit: number | null;
+}
+
+/** Exact mirror of the Rust `DealershipProfitSummary` struct. */
+export interface DealershipProfitSummary {
+  contracts_with_profit: number;
+  contracts_missing_purchase_price: number;
+  total_profit: number;
+  total_commission: number;
 }
 
 /** Discriminator tag stored next to a payment staged inside the new-contract wizard. */

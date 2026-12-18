@@ -1,5 +1,6 @@
-import { ArrowRight, FileText, Info, Printer, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowRight, FileText, Info, Printer, RefreshCw, Trash2, TrendingUp } from "lucide-react";
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { ContractStatusBadge, CONTRACT_TYPE_LABELS, PaymentMethodBadge, PaymentStatusBadge } from "@/components/common/domain-badges";
 import { CarSummaryCard, PersonSummaryCard } from "@/components/common/summary-cards";
@@ -13,21 +14,24 @@ import { Table, TBody, TableWrap, TD, TH, THead, TR } from "@/components/ui/tabl
 import { ErrorState } from "@/components/ui/states";
 import { ContractDocument } from "./contract-document";
 import { useCar } from "@/hooks/use-cars";
-import { useContract, useDeleteContract, useUpdateContractStatus } from "@/hooks/use-contracts";
+import { useContract, useContractProfit, useDeleteContract, useUpdateContractStatus } from "@/hooks/use-contracts";
 import { usePerson } from "@/hooks/use-people";
 import { usePaymentFromList } from "@/hooks/use-payments";
 import { formatTime, toPersianDigits } from "@/utils/format";
+import type { ProfitReport } from "@/types/domain";
 
 /**
  * Contract detail: composed from get_contract + get_person(s) + get_car, the
  * exact read commands the backend provides. Connected payments are looked up
  * inside the loaded payments list (list_payments); unknown payment ids are
- * shown as ids only, never fabricated.
+ * shown as ids only, never fabricated. The profit breakdown is the backend's
+ * get_contract_profit report — never recomputed here.
  */
 export function ContractDetailPage() {
   const params = useParams();
   const contractId = params.id ? Number(params.id) : null;
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const updateStatus = useUpdateContractStatus();
   const deleteContract = useDeleteContract(() => navigate("/contracts"));
 
@@ -85,7 +89,13 @@ export function ContractDetailPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="icon" onClick={() => refetch()} aria-label="بازخوانی">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="بازخوانی"
+            title="بازخوانی اطلاعات"
+            onClick={() => queryClient.invalidateQueries()}
+          >
             <RefreshCw size={15} />
           </Button>
           <Button variant="secondary" onClick={() => setDocOpen(true)}>
@@ -159,6 +169,8 @@ export function ContractDetailPage() {
         </Card>
       </div>
 
+      <ProfitCard contractId={contract.id} />
+
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
@@ -207,6 +219,85 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
     <div className="flex items-baseline justify-between gap-3 border-b border-line pb-2 last:border-b-0">
       <span className="shrink-0 text-ink-3">{label}</span>
       <span className="text-end text-ink">{value}</span>
+    </div>
+  );
+}
+
+/**
+ * Dealership profit for this contract, exactly as reported by
+ * get_contract_profit — always shown. Fields the report does not carry
+ * (no purchase price recorded on the car, no commission percent) render
+ * as empty values, never as warnings or invented numbers.
+ */
+function ProfitCard({ contractId }: { contractId: number }) {
+  const { data: profit, isPending, error, refetch } = useContractProfit(contractId);
+
+  return (
+    <Card className="mt-4">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <TrendingUp size={16} className="text-ink-3" />
+          سود نمایشگاه از این قرارداد
+        </CardTitle>
+      </CardHeader>
+      <CardBody>
+        {isPending && (
+          <div className="flex justify-center py-5">
+            <Spinner size={20} />
+          </div>
+        )}
+        {error && <ErrorState message={error.message} onRetry={() => refetch()} />}
+        {profit && <ProfitRows report={profit} />}
+      </CardBody>
+    </Card>
+  );
+}
+
+function ProfitRows({ report }: { report: ProfitReport }) {
+  const loss = (report.total_profit ?? 0) < 0;
+  return (
+    <div className="space-y-2.5 text-[13px]">
+      <InfoRow label="مبلغ فروش" value={<MoneyText amount={report.selling_price} />} />
+      <InfoRow
+        label="قیمت خرید اولیه خودرو"
+        value={report.purchase_price !== null ? <MoneyText amount={report.purchase_price} /> : ""}
+      />
+      <InfoRow
+        label="تفاوت قیمت"
+        value={
+          report.price_difference !== null ? (
+            <span className={report.price_difference < 0 ? "text-danger" : "text-ink"}>
+              <MoneyText amount={report.price_difference} />
+            </span>
+          ) : (
+            ""
+          )
+        }
+      />
+      <InfoRow
+        label="کمیسیون"
+        value={
+          report.commission_amount !== null ? (
+            <>
+              <MoneyText amount={report.commission_amount} />
+              {report.commission_percent !== null && (
+                <span className="text-ink-3"> ({toPersianDigits(report.commission_percent)}%)</span>
+              )}
+            </>
+          ) : (
+            ""
+          )
+        }
+      />
+      <div className="flex items-baseline justify-between gap-3 rounded-lg bg-surface-2 px-3.5 py-2.5">
+        <span className="font-medium text-ink">سود خالص نمایشگاه</span>
+        {report.total_profit !== null && (
+          <span className={`font-bold ${loss ? "text-danger" : "text-success"}`}>
+            <MoneyText amount={report.total_profit} />
+            {loss && <span className="ms-1 text-xs font-normal">زیان</span>}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

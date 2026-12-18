@@ -9,6 +9,7 @@
 
 import { Plus } from "lucide-react";
 import { useState } from "react";
+import { PlateText } from "@/components/common/license-plate";
 import { Identifier } from "@/components/common/value-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,7 +19,7 @@ import { CarFormDrawer } from "@/features/vehicles/car-form-drawer";
 import { useCarLookup, useCars } from "@/hooks/use-cars";
 import { usePeople, usePersonLookup } from "@/hooks/use-people";
 import { cn } from "@/utils/cn";
-import { toPersianDigits } from "@/utils/format";
+import { toLatinDigits, toPersianDigits } from "@/utils/format";
 
 /** Shared shell for both pickers: selected banner + tabs. */
 function PickerShell({
@@ -259,7 +260,8 @@ export function CarPicker({
   const filtered = list.filter((c) => {
     const q = search.trim();
     if (!q) return true;
-    return [c.vehicle_type, c.license_plate, c.production_year, c.color].filter(Boolean).some((v) => String(v).includes(q));
+    // Plate digits may be searched in Persian or Latin digits.
+    return [c.vehicle_type, c.license_plate, c.production_year, c.color].filter(Boolean).some((v) => toLatinDigits(String(v)).includes(toLatinDigits(q)));
   });
 
   async function checkAndSelect() {
@@ -286,7 +288,7 @@ export function CarPicker({
             <span>
               {selected.vehicle_type ?? "خودرو"}
               {selected.production_year ? ` (${selected.production_year})` : ""}
-              {selected.license_plate ? ` — پلاک: ${selected.license_plate}` : ""}
+              {selected.license_plate ? <> — پلاک: <PlateText value={selected.license_plate} /></> : ""}
               {" "}
               <span className="text-xs font-normal">شناسه: <Identifier value={selected.id} /></span>
             </span>
@@ -338,7 +340,7 @@ export function CarPicker({
                       <span className="font-medium text-ink">{car.vehicle_type ?? "خودرو"}</span>
                       <span className="text-xs text-ink-3">
                         شناسه: <Identifier value={car.id} />
-                        {car.license_plate && ` — پلاک: ${car.license_plate}`}
+                        {car.license_plate && <> — پلاک: <PlateText value={car.license_plate} /></>}
                       </span>
                     </button>
                   ))

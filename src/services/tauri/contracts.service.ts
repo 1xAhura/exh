@@ -1,10 +1,18 @@
 /**
  * Contract commands — mirrors the contract commands in lib.rs:
  * `list_contracts`, `create_contract`, `update_contract_status`,
- * `delete_contract`, `get_contract`, `get_contract_summary`.
+ * `delete_contract`, `get_contract`, `get_contract_summary`,
+ * `get_contract_profit`, `get_dealership_profit_summary`.
  */
 
-import type { Contract, ContractStatus, ContractSummary, CreateContract } from "@/types/domain";
+import type {
+  Contract,
+  ContractStatus,
+  ContractSummary,
+  CreateContract,
+  DealershipProfitSummary,
+  ProfitReport,
+} from "@/types/domain";
 import { invoke } from "./invoke";
 
 export function listContracts(): Promise<ContractSummary[]> {
@@ -17,6 +25,20 @@ export function getContract(id: number): Promise<Contract> {
 
 export function getContractSummary(id: number): Promise<ContractSummary> {
   return invoke<ContractSummary>("get_contract_summary", { id });
+}
+
+/**
+ * Dealership profit for one contract: (selling price − initial purchase
+ * price) + commission percent of the price. Calculated by the backend —
+ * the UI only renders the report.
+ */
+export function getContractProfit(id: number): Promise<ProfitReport> {
+  return invoke<ProfitReport>("get_contract_profit", { id });
+}
+
+/** Profit aggregates over every contract in the backend. */
+export function getDealershipProfitSummary(): Promise<DealershipProfitSummary> {
+  return invoke<DealershipProfitSummary>("get_dealership_profit_summary", {});
 }
 
 export function createContract(contract: CreateContract): Promise<number> {

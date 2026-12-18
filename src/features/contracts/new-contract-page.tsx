@@ -24,6 +24,7 @@ import { usePayments } from "@/hooks/use-payments";
 import { useSessionStore } from "@/stores/session-store";
 import { toastError, toastSuccess } from "@/stores/toast-store";
 import { formatRial, toPersianDigits } from "@/utils/format";
+import { normalizeDecimal } from "@/utils/validation";
 import { sumAmounts } from "@/utils/integer";
 import { cn } from "@/utils/cn";
 import type { ContractStatus, ContractType, CreateContract, Payment, StagedMethodTag } from "@/types/domain";
@@ -56,6 +57,7 @@ export function NewContractPage() {
   const [deliveryDate, setDeliveryDate] = useState<string | null>(null);
   const [deliveryTime, setDeliveryTime] = useState<string | null>(null);
   const [price, setPrice] = useState("");
+  const [commission, setCommission] = useState("");
   const [withdrawalPenalty, setWithdrawalPenalty] = useState("");
   const [deadlineDays, setDeadlineDays] = useState("");
   const [status, setStatus] = useState<ContractStatus>("Unpaid");
@@ -106,6 +108,16 @@ export function NewContractPage() {
       const priceValue = Number(price);
       if (price === "" || !Number.isSafeInteger(priceValue) || priceValue <= 0) {
         return "مبلغ کل قرارداد را به ریال و به‌صورت عدد صحیح وارد کنید.";
+      }
+      if (commission.trim() !== "") {
+        const normalized = normalizeDecimal(commission);
+        if (!/^\d+(\.\d{1,2})?$/.test(normalized)) {
+          return "درصد کمیسیون باید عددی بین ۰ و ۱۰۰ با حداکثر دو رقم اعشار باشد.";
+        }
+        const percent = Number(normalized);
+        if (!(percent > 0 && percent <= 100)) {
+          return "درصد کمیسیون باید عددی بزرگ‌تر از صفر و حداکثر ۱۰۰ باشد.";
+        }
       }
     }
     return null;
@@ -166,6 +178,8 @@ export function NewContractPage() {
         contract_type: contractType,
         date: date as string,
         price: Number(price),
+        commission_percent:
+          commission.trim() === "" ? null : Number(normalizeDecimal(commission)),
         payments: paymentIds,
         status,
         delivery_date: deliveryDate,
@@ -191,9 +205,23 @@ export function NewContractPage() {
     setEditingIndex(null);
   }
 
+  /**
+   * Display-only preview of the commission amount, mirroring the backend's
+   * exact integer math (round half-up at the rial level). The authoritative
+   * number is always the one computed by get_contract_profit.
+   */
+  const commissionPreview = useMemo(() => {
+    const priceValue = Number(price);
+    if (!/^\d+$/.test(price) || !Number.isSafeInteger(priceValue) || priceValue <= 0) return null;
+    if (commission.trim() === "") return null;
+    const percent = Number(normalizeDecimal(commission));
+    if (!Number.isFinite(percent) || percent <= 0) return null;
+    const bps = Math.round(percent * 100);
+    return Math.floor((priceValue * bps + 5_000) / 10_000);
+  }, [price, commission]);
+
   /** Pending payments not staged yet — attach candidates from list_payments. */
-  const attachable = useMemo(() => {
-    if (!allPayments) return [];
+  const attachable = useMemo(() => {    if (!allPayments) return [];
     const stagedIds = new Set(staged.map((s) => s.backendId).filter((x): x is number => x !== undefined));
     return allPayments
       .filter((p) => p.status === "Pending" && !stagedIds.has(p.id))
@@ -336,6 +364,23 @@ export function NewContractPage() {
               <CardBody className="space-y-4">
                 <Field label="مبلغ کل توافق‌شده" required hint={price ? formatRial(Number(price)) : "به ریال"}>
                   <RialInput value={price} onChange={setPrice} placeholder="مثلاً ۲٬۵۰۰٬۰۰۰٬۰۰۰" />
+                </Field>
+                <Field
+                  label="درصد کمیسیون نمایشگاه (اختیاری)"
+                  hint={
+                    commissionPreview !== null
+                      ? `مبلغ کمیسیون: ${formatRial(commissionPreview)} (گرد شده به ریال)`
+                      : "درصدی از مبلغ کل قرارداد؛ مثلاً ۰٫۵ برای نیم درصد"
+                  }
+                >
+                  <Input
+                    dir="ltr"
+                    className="text-end"
+                    inputMode="decimal"
+                    placeholder="مثلاً ۰٫۵"
+                    value={commission}
+                    onChange={(e) => setCommission(e.target.value)}
+                  />
                 </Field>
                 <div className="grid grid-cols-2 gap-3">
                   <Field label="جریمه انصراف (اختیاری)" hint={withdrawalPenalty ? formatRial(Number(withdrawalPenalty)) : "در صورت توافق، به ریال"}>

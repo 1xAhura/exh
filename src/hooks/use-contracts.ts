@@ -1,11 +1,20 @@
 /**
  * Data hooks for contracts. list_contracts is the directory; get_contract
- * the detail record. Deletion mirrors delete_contract.
+ * the detail record. Profit reports (get_contract_profit /
+ * get_dealership_profit_summary) are backend calculations the UI renders.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { createContract, deleteContract, getContract, listContracts, updateContractStatus } from "@/services/tauri/contracts.service";
+import {
+  createContract,
+  deleteContract,
+  getContract,
+  getContractProfit,
+  getDealershipProfitSummary,
+  listContracts,
+  updateContractStatus,
+} from "@/services/tauri/contracts.service";
 import type { ContractStatus, CreateContract } from "@/types/domain";
 import { queryKeys } from "@/lib/query-client";
 import { toastError, toastSuccess } from "@/stores/toast-store";
@@ -26,6 +35,24 @@ export function useContract(id: number | null) {
   });
 }
 
+/** Backend-computed profit breakdown for one contract. */
+export function useContractProfit(id: number | null) {
+  return useQuery({
+    queryKey: queryKeys.contractProfit(id ?? -1),
+    queryFn: () => getContractProfit(id as number),
+    enabled: id !== null,
+    retry: false,
+  });
+}
+
+/** Dealership-wide profit aggregates, computed by the backend. */
+export function useDealershipProfitSummary() {
+  return useQuery({
+    queryKey: queryKeys.profitSummary,
+    queryFn: getDealershipProfitSummary,
+  });
+}
+
 export function useContractLookup() {
   return useCallback((id: number) => getContract(id), []);
 }
@@ -36,6 +63,7 @@ export function useCreateContract(onCreated?: (contractId: number) => void) {
     mutationFn: (contract: CreateContract) => createContract(contract),
     onSuccess: (id) => {
       qc.invalidateQueries({ queryKey: queryKeys.contracts });
+      qc.invalidateQueries({ queryKey: queryKeys.profitSummary });
       // Wizard-created payments and payment-status choices show up here.
       qc.invalidateQueries({ queryKey: queryKeys.payments });
       toastSuccess("قرارداد ثبت شد", `شناسه قرارداد: ${id}`);
@@ -70,7 +98,9 @@ export function useDeleteContract(onDeleted?: (id: number) => void) {
     onSuccess: (_data, id) => {
       qc.removeQueries({ queryKey: queryKeys.contract(id) });
       qc.removeQueries({ queryKey: queryKeys.contractSummary(id) });
+      qc.removeQueries({ queryKey: queryKeys.contractProfit(id) });
       qc.invalidateQueries({ queryKey: queryKeys.contracts });
+      qc.invalidateQueries({ queryKey: queryKeys.profitSummary });
       toastSuccess("قرارداد حذف شد", `شناسه قرارداد: ${id}`);
       onDeleted?.(id);
     },

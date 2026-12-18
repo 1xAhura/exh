@@ -1,13 +1,16 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { LicensePlateInput, isCompletePlate } from "@/components/common/license-plate";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { RialInput } from "@/components/ui/rial-input";
 import { useCreateCar, useUpdateCar } from "@/hooks/use-cars";
 import { optionalText, requiredText } from "@/utils/schemas";
+import { formatRial } from "@/utils/format";
 import type { Car } from "@/types/domain";
 
 const carSchema = z.object({
@@ -17,7 +20,6 @@ const carSchema = z.object({
   chassis_number: optionalText(60),
   production_year: optionalText(20),
   color: optionalText(40),
-  license_plate: optionalText(40),
 });
 
 export type CarFormValues = z.input<typeof carSchema>;
@@ -41,6 +43,15 @@ export function CarFormDrawer({
 }) {
   const createCar = useCreateCar(onCreated);
   const updateCar = useUpdateCar(() => onOpenChange(false));
+  /** Initial purchase price in IRR (digits string; empty = unset). */
+  const [purchasePrice, setPurchasePrice] = useState("");
+  /**
+   * License plate — canonical structured string («13ب111 10») or "".
+   * Validated outside the zod schema because it is produced by the
+   * structured LicensePlateInput, not a plain text field.
+   */
+  const [licensePlate, setLicensePlate] = useState("");
+  const [plateError, setPlateError] = useState<string | null>(null);
   const form = useForm<CarFormValues>({
     resolver: zodResolver(carSchema),
     defaultValues: {
@@ -50,13 +61,15 @@ export function CarFormDrawer({
       chassis_number: "",
       production_year: "",
       color: "",
-      license_plate: "",
     },
   });
 
   // Sync form values whenever the drawer opens (create: blank, edit: record).
   useEffect(() => {
     if (!open) return;
+    setPurchasePrice(car?.purchase_price != null ? String(car.purchase_price) : "");
+    setLicensePlate(car?.license_plate ?? "");
+    setPlateError(null);
     if (car) {
       form.reset({
         vehicle_type: car.vehicle_type ?? "",
@@ -65,7 +78,6 @@ export function CarFormDrawer({
         chassis_number: car.chassis_number ?? "",
         production_year: car.production_year ?? "",
         color: car.color ?? "",
-        license_plate: car.license_plate ?? "",
       });
     } else {
       form.reset();
@@ -74,6 +86,12 @@ export function CarFormDrawer({
   }, [open, car?.id]);
 
   const submit = form.handleSubmit((values) => {
+    const plate = licensePlate.trim();
+    if (plate !== "" && !isCompletePlate(plate)) {
+      setPlateError("پلاک کامل نیست؛ همه بخش‌ها (۲ رقم + حرف + ۳ رقم + کد شهر) را پر کنید یا پلاک را پاک کنید.");
+      return;
+    }
+    setPlateError(null);
     const payload = {
       vehicle_type: values.vehicle_type || null,
       police_registration_number: values.police_registration_number ?? null,
@@ -81,7 +99,8 @@ export function CarFormDrawer({
       chassis_number: values.chassis_number ?? null,
       production_year: values.production_year ?? null,
       color: values.color ?? null,
-      license_plate: values.license_plate ?? null,
+      license_plate: plate === "" ? null : plate,
+      purchase_price: purchasePrice === "" ? null : Number(purchasePrice),
     };
     if (car) {
       updateCar.mutate({ id: car.id, ...payload });
@@ -118,14 +137,23 @@ export function CarFormDrawer({
             </Field>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="رنگ" htmlFor="car-color" error={error("color")}>
-              <Input id="car-color" {...form.register("color")} invalid={!!error("color")} />
-            </Field>
-            <Field label="پلاک خودرو" htmlFor="car-plate" error={error("license_plate")} hint="مطابق پلاک، مثلاً: ۱۲ ب ۳۴۵ ایران ۲۲">
-              <Input id="car-plate" {...form.register("license_plate")} invalid={!!error("license_plate")} />
-            </Field>
-          </div>
+          <Field label="رنگ" htmlFor="car-color" error={error("color")}>
+            <Input id="car-color" {...form.register("color")} invalid={!!error("color")} />
+          </Field>
+
+          <Field
+            label="پلاک خودرو"
+            error={plateError ?? undefined}
+            hint="قالب پلاک ملی: ۲ رقم، حرف، ۳ رقم و کد شهر — از چپ به راست"
+          >
+            <LicensePlateInput
+              value={licensePlate}
+              onChange={(next) => {
+                setLicensePlate(next);
+                setPlateError(null);
+              }}
+            />
+          </Field>
 
           <div className="grid grid-cols-2 gap-3">
             <Field label="شماره موتور" htmlFor="car-engine" error={error("engine_number")}>
@@ -138,6 +166,13 @@ export function CarFormDrawer({
 
           <Field label="شماره ثبت پلیس" htmlFor="car-police" error={error("police_registration_number")}>
             <Input id="car-police" dir="ltr" className="text-end" {...form.register("police_registration_number")} invalid={!!error("police_registration_number")} />
+          </Field>
+
+          <Field
+            label="قیمت خرید اولیه (اختیاری)"
+            hint={purchasePrice ? formatRial(Number(purchasePrice)) : "مبنای محاسبه سود نمایشگاه هنگام فروش"}
+          >
+            <RialInput value={purchasePrice} onChange={setPurchasePrice} placeholder="مثلاً ۱۰٬۰۰۰٬۰۰۰٬۰۰۰" />
           </Field>
 
           <div className="flex items-center justify-end gap-2 pt-2">

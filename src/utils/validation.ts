@@ -14,6 +14,18 @@ export function normalizeDigits(input: string): string {
 }
 
 /**
+ * Normalizes a decimal input for parsing: Persian/Arabic digits to Latin,
+ * and the Iranian decimal styles — «٫» (U+066B) and the common slash form
+ * «۰/۵» — to a plain "." so Number() can parse the value.
+ */
+export function normalizeDecimal(input: string): string {
+  return toLatinDigits(input)
+    .replace(/٫/g, ".")
+    .replace(/(\d)\s*\/\s*(\d)/g, "$1.$2")
+    .trim();
+}
+
+/**
  * Validates a 10-digit Iranian national ID (کد ملی), including the official
  * checksum: sum of digits[i] * weight (10..2) mod 11 must match the check
  * digit (digit 10). All-same-digit sequences are invalid.

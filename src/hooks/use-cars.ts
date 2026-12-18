@@ -79,6 +79,10 @@ export function useUpdateCar(onSaved?: () => void) {
       addCar(car);
       qc.invalidateQueries({ queryKey: queryKeys.cars });
       qc.invalidateQueries({ queryKey: queryKeys.car(car.id) });
+      // The car's purchase price feeds every contract's profit report —
+      // drop the cached reports so contract pages show the latest values.
+      qc.invalidateQueries({ queryKey: queryKeys.contractProfitPrefix });
+      qc.invalidateQueries({ queryKey: queryKeys.profitSummary });
       qc.invalidateQueries({ queryKey: queryKeys.contracts });
       toastSuccess("مشخصات خودرو به‌روزرسانی شد", `شناسه خودرو: ${car.id}`);
       onSaved?.();
@@ -96,6 +100,9 @@ export function useDeleteCar(onDeleted?: () => void) {
     onSuccess: (_data, id) => {
       qc.removeQueries({ queryKey: queryKeys.car(id) });
       qc.invalidateQueries({ queryKey: queryKeys.cars });
+      // Contracts referencing the deleted car now compute differently.
+      qc.invalidateQueries({ queryKey: queryKeys.contractProfitPrefix });
+      qc.invalidateQueries({ queryKey: queryKeys.profitSummary });
       qc.invalidateQueries({ queryKey: queryKeys.contracts });
       toastSuccess("خودرو حذف شد", `شناسه خودرو: ${id}`);
       onDeleted?.();

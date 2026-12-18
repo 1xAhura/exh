@@ -2,6 +2,8 @@ use chrono::{NaiveDate, NaiveTime};
 //use jalali_calendar::JalaliDate;
 use std::{sync::Mutex, vec};
 
+const STATE_FILE_NAME: &str = "exh-state.json";
+
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct Person {
     pub id: u32,
@@ -41,6 +43,7 @@ pub struct Car {
     pub production_year: Option<String>,
     pub color: Option<String>,
     pub license_plate: Option<String>,
+    pub purchase_price: Option<u64>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -61,6 +64,7 @@ pub struct CreateCar {
     pub production_year: Option<String>,
     pub color: Option<String>,
     pub license_plate: Option<String>,
+    pub purchase_price: Option<u64>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -132,6 +136,7 @@ pub struct Contract {
     pub contract_type: ContractType,
     pub date: NaiveDate,
     pub price: u64,
+    pub commission_percent: Option<f64>,
     pub payments: Vec<u32>,
     pub status: ContractStatus,
     pub delivery_date: Option<NaiveDate>,
@@ -152,6 +157,31 @@ pub struct ContractSummary {
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct ProfitReport {
+    pub contract_id: u32,
+    pub selling_price: u64,
+    pub purchase_price: Option<u64>,
+    pub price_difference: Option<i64>,
+    pub commission_percent: Option<f64>,
+    pub commission_amount: Option<u64>,
+    pub total_profit: Option<i64>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct DealershipProfitSummary {
+    pub contracts_with_profit: u32,
+    pub contracts_missing_purchase_price: u32,
+    pub total_profit: i64,
+    pub total_commission: u64,
+}
+
+fn commission_amount(price: u64, percent: f64) -> u64 {
+    let bps = (percent * 100.0).round().max(0.0) as u128;
+    let amount = (price as u128 * bps + 5_000) / 10_000;
+    amount.min(u64::MAX as u128) as u64
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct CreateContract {
     pub buyer_id: u32,
     pub seller_id: u32,
@@ -159,6 +189,7 @@ pub struct CreateContract {
     pub contract_type: ContractType,
     pub date: NaiveDate,
     pub price: u64,
+    pub commission_percent: Option<f64>,
     pub payments: Vec<u32>,
     pub status: ContractStatus,
     pub delivery_date: Option<NaiveDate>,
@@ -179,6 +210,7 @@ pub enum ContractStatus {
     Unpaid,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct AppState {
     pub people: Vec<Person>,
     pub cars: Vec<Car>,
@@ -195,6 +227,22 @@ impl AppState {
             contracts: vec![],
         }
     }
+
+    fn save(&self) -> Result<(), String> {
+        let json = serde_json::to_string_pretty(self)
+            .map_err(|e| format!("serialize state failed: {}", e).to_lowercase())?;
+        std::fs::write(STATE_FILE_NAME, json)
+            .map_err(|e| format!("write state file failed: {}", e).to_lowercase())
+    }
+
+    fn load() -> Self {
+        if !std::path::Path::new(STATE_FILE_NAME).exists() {
+            return Self::new();
+        }
+        let json = std::fs::read_to_string(STATE_FILE_NAME).unwrap_or_default();
+        serde_json::from_str(&json).unwrap_or_else(|_| Self::new())
+    }
+
     fn list_contracts(&self) -> Result<Vec<ContractSummary>, String> {
         let mut summaries = vec![];
 
@@ -314,6 +362,7 @@ impl AppState {
             production_year: new_car.production_year,
             color: new_car.color,
             license_plate: new_car.license_plate,
+            purchase_price: new_car.purchase_price,
         });
 
         Ok(next_id)
@@ -336,6 +385,7 @@ impl AppState {
             contract_type: new_contract.contract_type,
             date: new_contract.date,
             price: new_contract.price,
+            commission_percent: new_contract.commission_percent,
             payments: new_contract.payments,
             status: new_contract.status,
             delivery_date: new_contract.delivery_date,
@@ -526,6 +576,77 @@ impl AppState {
         self.contracts.iter().find(|contract| contract.id == id)
     }
 
+    fn contract_profit(&self, contract: &Contract) -> Result<ProfitReport, String> {
+        let car = self
+            .get_car(contract.car_id)
+            .ok_or_else(|| format!("car #{} not found", contract.car_id))?;
+
+        let purchase_price = car.purchase_price;
+
+        let price_difference = purchase_price.map(|purchase| {
+            (contract.price as i128 - purchase as i128).clamp(i64::MIN as i128, i64::MAX as i128)
+                as i64
+        });
+
+        let commission_amount = contract
+            .commission_percent
+            .map(|percent| commission_amount(contract.price, percent));
+
+        let total_profit = price_difference.map(|difference| {
+            (difference as i128 + commission_amount.unwrap_or(0) as i128)
+                .clamp(i64::MIN as i128, i64::MAX as i128) as i64
+        });
+
+        Ok(ProfitReport {
+            contract_id: contract.id,
+            selling_price: contract.price,
+            purchase_price,
+            price_difference,
+            commission_percent: contract.commission_percent,
+            commission_amount,
+            total_profit,
+        })
+    }
+
+    fn get_contract_profit(&self, id: u32) -> Result<ProfitReport, String> {
+        let contract = self
+            .get_contract(id)
+            .ok_or_else(|| format!("contract #{} not found", id))?;
+        self.contract_profit(contract)
+    }
+
+    fn get_dealership_profit_summary(&self) -> Result<DealershipProfitSummary, String> {
+        let mut total_profit: i128 = 0;
+        let mut total_commission: u128 = 0;
+        let mut contracts_with_profit: u32 = 0;
+        let mut contracts_missing_purchase_price: u32 = 0;
+
+        for contract in &self.contracts {
+            let report = self.contract_profit(contract)?;
+
+            match report.total_profit {
+                Some(profit) => {
+                    total_profit += profit as i128;
+                    contracts_with_profit += 1;
+                }
+                None => {
+                    contracts_missing_purchase_price += 1;
+                }
+            }
+
+            if let Some(commission) = report.commission_amount {
+                total_commission += commission as u128;
+            }
+        }
+
+        Ok(DealershipProfitSummary {
+            contracts_with_profit,
+            contracts_missing_purchase_price,
+            total_profit: total_profit.clamp(i64::MIN as i128, i64::MAX as i128) as i64,
+            total_commission: total_commission.min(u64::MAX as u128) as u64,
+        })
+    }
+
     fn get_contract_summary(&self, id: u32) -> Option<ContractSummary> {
         self.contracts
             .iter()
@@ -596,29 +717,29 @@ fn list_payments(state: tauri::State<Mutex<AppState>>) -> Result<Vec<Payment>, S
 #[tauri::command]
 fn delete_person(state: tauri::State<Mutex<AppState>>, id: u32) -> Result<(), String> {
     let mut db = state.lock().map_err(|e| e.to_string())?;
-
-    db.delete_person(id)
+    db.delete_person(id)?;
+    db.save()
 }
 
 #[tauri::command]
 fn delete_car(state: tauri::State<Mutex<AppState>>, id: u32) -> Result<(), String> {
     let mut db = state.lock().map_err(|e| e.to_string())?;
-
-    db.delete_car(id)
+    db.delete_car(id)?;
+    db.save()
 }
 
 #[tauri::command]
 fn delete_payment(state: tauri::State<Mutex<AppState>>, id: u32) -> Result<(), String> {
     let mut db = state.lock().map_err(|e| e.to_string())?;
-
-    db.delete_payment(id)
+    db.delete_payment(id)?;
+    db.save()
 }
 
 #[tauri::command]
 fn delete_contract(state: tauri::State<Mutex<AppState>>, id: u32) -> Result<(), String> {
     let mut db = state.lock().map_err(|e| e.to_string())?;
-
-    db.delete_contract(id)
+    db.delete_contract(id)?;
+    db.save()
 }
 
 #[tauri::command]
@@ -627,15 +748,15 @@ fn update_person(
     updated_person: Person,
 ) -> Result<(), String> {
     let mut db = state.lock().map_err(|e| e.to_string())?;
-
-    db.update_person(updated_person)
+    db.update_person(updated_person)?;
+    db.save()
 }
 
 #[tauri::command]
 fn update_car(state: tauri::State<Mutex<AppState>>, updated_car: Car) -> Result<(), String> {
     let mut db = state.lock().map_err(|e| e.to_string())?;
-
-    db.update_car(updated_car)
+    db.update_car(updated_car)?;
+    db.save()
 }
 
 #[tauri::command]
@@ -645,7 +766,8 @@ fn update_payment_status(
     status: PaymentStatus,
 ) -> Result<(), String> {
     let mut db = state.lock().map_err(|e| e.to_string())?;
-    db.update_payment_status(payment_id, status)
+    db.update_payment_status(payment_id, status)?;
+    db.save()
 }
 
 #[tauri::command]
@@ -655,7 +777,8 @@ fn update_contract_status(
     status: ContractStatus,
 ) -> Result<(), String> {
     let mut db = state.lock().map_err(|e| e.to_string())?;
-    db.update_contract_status(contract_id, status)
+    db.update_contract_status(contract_id, status)?;
+    db.save()
 }
 
 #[tauri::command]
@@ -664,13 +787,17 @@ fn create_person(
     person: CreatePerson,
 ) -> Result<u32, String> {
     let mut db = state.lock().map_err(|e| e.to_string())?;
-    db.create_person(person)
+    let id = db.create_person(person)?;
+    db.save()?;
+    Ok(id)
 }
 
 #[tauri::command]
 fn create_car(state: tauri::State<Mutex<AppState>>, car: CreateCar) -> Result<u32, String> {
     let mut db = state.lock().map_err(|e| e.to_string())?;
-    db.create_car(car)
+    let id = db.create_car(car)?;
+    db.save()?;
+    Ok(id)
 }
 
 #[tauri::command]
@@ -679,7 +806,9 @@ fn create_contract(
     contract: CreateContract,
 ) -> Result<u32, String> {
     let mut db = state.lock().map_err(|e| e.to_string())?;
-    db.create_contract(contract)
+    let id = db.create_contract(contract)?;
+    db.save()?;
+    Ok(id)
 }
 
 #[tauri::command]
@@ -688,7 +817,9 @@ fn create_payment(
     payment: CreatePayment,
 ) -> Result<u32, String> {
     let mut db = state.lock().map_err(|e| e.to_string())?;
-    db.create_payment(payment)
+    let id = db.create_payment(payment)?;
+    db.save()?;
+    Ok(id)
 }
 
 #[tauri::command]
@@ -735,11 +866,35 @@ fn get_contract(state: tauri::State<Mutex<AppState>>, id: u32) -> Result<Contrac
         .ok_or_else(|| format!("contract #{} not found", id))
 }
 
+#[tauri::command]
+fn get_contract_profit(
+    state: tauri::State<Mutex<AppState>>,
+    id: u32,
+) -> Result<ProfitReport, String> {
+    let db = state.lock().map_err(|e| e.to_string())?;
+    db.get_contract_profit(id)
+}
+
+#[tauri::command]
+fn get_dealership_profit_summary(
+    state: tauri::State<Mutex<AppState>>,
+) -> Result<DealershipProfitSummary, String> {
+    let db = state.lock().map_err(|e| e.to_string())?;
+    db.get_dealership_profit_summary()
+}
+
+#[tauri::command]
+fn save_state(state: tauri::State<Mutex<AppState>>) -> Result<String, String> {
+    let db = state.lock().map_err(|e| e.to_string())?;
+    db.save()?;
+    Ok(STATE_FILE_NAME.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .manage(Mutex::new(AppState::new()))
+        .manage(Mutex::new(AppState::load()))
         .invoke_handler(tauri::generate_handler![
             list_contracts,
             list_people,
@@ -761,7 +916,10 @@ pub fn run() {
             get_car,
             get_payment_detail,
             get_contract_summary,
-            get_contract
+            get_contract,
+            get_contract_profit,
+            get_dealership_profit_summary,
+            save_state
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
