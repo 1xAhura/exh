@@ -14,7 +14,7 @@ import { usePeople } from "@/hooks/use-people";
 import { usePayments } from "@/hooks/use-payments";
 import { paymentState } from "@/utils/payment-state";
 import { cn } from "@/utils/cn";
-import { formatDateLong, groupDigits, toPersianDigits } from "@/utils/format";
+import { formatDateLong, formatRialSigned, toPersianDigits } from "@/utils/format";
 import { sumAmounts } from "@/utils/integer";
 import { isoToJalali, jalaliMonthName, todayISO } from "@/utils/jalali";
 import { Identifier } from "@/components/common/value-text";
@@ -108,49 +108,58 @@ export function DashboardPage() {
         }
       />
 
-      {/* All stat rows share the same lg:grid-cols-4 track so the cards
-          line up in straight columns (3-card rows widen their last card). */}
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard icon={FileText} label="کل قراردادها" value={stats ? toPersianDigits(stats.total) : "—"} tone="brand" />
-        <StatCard icon={Banknote} label="تسویه‌شده" value={stats ? toPersianDigits(stats.paidCount) : "—"} tone="success" />
-        <StatCard className="lg:col-span-2" icon={Wallet} label="در جریان" value={stats ? toPersianDigits(stats.unpaidCount) : "—"} tone="warning" />
-      </div>
-
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard icon={Users} label="اشخاص ثبت‌شده" value={people ? toPersianDigits(people.length) : "—"} tone="neutral" />
-        <StatCard icon={CarFront} label="خودروهای ثبت‌شده" value={cars ? toPersianDigits(cars.length) : "—"} tone="neutral" />
-        <StatCard icon={Banknote} label="مبلغ وصول‌شده" value={paymentStats ? formatValue(paymentStats.collected) : "—"} tone="success" />
-        <StatCard
-          icon={Wallet}
-          label="در انتظار وصول"
-          value={paymentStats ? `${formatValue(paymentStats.pending)} (${toPersianDigits(paymentStats.pendingCount)} مورد)` : "—"}
-          tone="warning"
-        />
-      </div>
+      {/* Statistics are grouped by topic. Every card occupies exactly one
+          grid track, so all cards in a row share the same width and the
+          rows never mix half-width and double-width cards. */}
+      <section className="mb-4">
+        <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold text-ink-3">
+          وضعیت قراردادها
+          <span aria-hidden className="h-px flex-1 bg-line" />
+        </h2>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <StatCard icon={FileText} label="کل قراردادها" value={stats ? toPersianDigits(stats.total) : "—"} tone="brand" />
+          <StatCard icon={Banknote} label="تسویه‌شده" value={stats ? toPersianDigits(stats.paidCount) : "—"} tone="success" />
+          <StatCard icon={Wallet} label="در جریان" value={stats ? toPersianDigits(stats.unpaidCount) : "—"} tone="warning" />
+        </div>
+      </section>
 
       {/* Profit KPIs — computed by the backend (get_dealership_profit_summary);
           net profit is contract profit minus operating expenses. */}
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard
-          icon={TrendingUp}
-          label="سود خالص نمایشگاه"
-          value={profitSummary ? formatValue(profitSummary.total_profit) : "—"}
-          tone={profitSummary && profitSummary.total_profit < 0 ? "danger" : "success"}
-        />
-        <StatCard
-          icon={Coins}
-          label="جمع کمیسیون‌ها"
-          value={profitSummary ? formatValue(profitSummary.total_commission) : "—"}
-          tone="brand"
-        />
-        <StatCard
-          className="lg:col-span-2"
-          icon={Receipt}
-          label="جمع هزینه‌های جاری"
-          value={profitSummary ? formatValue(profitSummary.total_operating_expenses) : "—"}
-          tone="warning"
-        />
-      </div>
+      <section className="mb-4">
+        <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold text-ink-3">
+          آمار مالی و عملیاتی
+          <span aria-hidden className="h-px flex-1 bg-line" />
+        </h2>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard icon={Users} label="اشخاص ثبت‌شده" value={people ? toPersianDigits(people.length) : "—"} tone="neutral" />
+          <StatCard icon={CarFront} label="خودروهای ثبت‌شده" value={cars ? toPersianDigits(cars.length) : "—"} tone="neutral" />
+          <StatCard icon={Banknote} label="مبلغ وصول‌شده" value={paymentStats ? formatRialSigned(paymentStats.collected) : "—"} tone="success" />
+          <StatCard
+            icon={Wallet}
+            label="در انتظار وصول"
+            value={paymentStats ? `${formatRialSigned(paymentStats.pending)} (${toPersianDigits(paymentStats.pendingCount)} مورد)` : "—"}
+            tone="warning"
+          />
+          <StatCard
+            icon={Receipt}
+            label="جمع هزینه‌های جاری"
+            value={profitSummary ? formatRialSigned(profitSummary.total_operating_expenses) : "—"}
+            tone="warning"
+          />
+          <StatCard
+            icon={Coins}
+            label="جمع کمیسیون‌ها"
+            value={profitSummary ? formatRialSigned(profitSummary.total_commission) : "—"}
+            tone="brand"
+          />
+          <StatCard
+            icon={TrendingUp}
+            label="سود خالص نمایشگاه"
+            value={profitSummary ? formatRialSigned(profitSummary.total_profit) : "—"}
+            tone={profitSummary && profitSummary.total_profit < 0 ? "danger" : "success"}
+          />
+        </div>
+      </section>
 
       <div className="mb-4 grid gap-4 lg:grid-cols-5">
         <Card className="lg:col-span-3">
@@ -181,9 +190,9 @@ export function DashboardPage() {
         <Card className="lg:col-span-2">
           <CardHeader><CardTitle>ارزش قراردادها</CardTitle></CardHeader>
           <CardBody className="space-y-3 text-[13px]">
-            <ValueRow label="تسویه‌شده" value={stats ? formatValue(stats.paidValue) : "—"} className="text-success" />
-            <ValueRow label="در جریان" value={stats ? formatValue(stats.unpaidValue) : "—"} className="text-warning" />
-            <ValueRow label="جمع کل" value={stats ? formatValue(stats.totalValue) : "—"} className="text-ink font-semibold" />
+            <ValueRow label="تسویه‌شده" value={stats ? formatRialSigned(stats.paidValue) : "—"} className="text-success" />
+            <ValueRow label="در جریان" value={stats ? formatRialSigned(stats.unpaidValue) : "—"} className="text-warning" />
+            <ValueRow label="جمع کل" value={stats ? formatRialSigned(stats.totalValue) : "—"} className="text-ink font-semibold" />
           </CardBody>
         </Card>
       </div>
@@ -244,10 +253,6 @@ export function DashboardPage() {
       </Card>
     </>
   );
-}
-
-function formatValue(value: number): string {
-  return `${toPersianDigits(groupDigits(String(value)))} ریال`;
 }
 
 const TONE_CLASSES = {

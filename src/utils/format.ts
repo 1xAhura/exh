@@ -40,6 +40,21 @@ export function formatRial(amount: number): string {
   return `${toPersianDigits(groupDigits(String(amount)))} ریال`;
 }
 
+/**
+ * Formats a signed rial amount, e.g. 50,000,000 -> "۵۰٬۰۰۰٬۰۰۰ ریال" and
+ * -50,000,000 -> "⁦−۵۰٬۰۰۰٬۰۰۰⁩ ریال". The digits of the absolute value are
+ * grouped exactly like every other amount, and the negative sign is the true
+ * minus (U+2212) wrapped in an LTR bidi isolate (U+2066…U+2069) so the RTL
+ * layout keeps the sign on the left of the digits and the "٬" grouping stays
+ * intact instead of collapsing.
+ */
+export function formatRialSigned(amount: number): string {
+  if (!Number.isSafeInteger(amount)) return "—";
+  const grouped = groupDigits(String(Math.abs(amount)));
+  const number = amount < 0 ? `\u2066\u2212${grouped}\u2069` : grouped;
+  return `${toPersianDigits(number)} ریال`;
+}
+
 /** Formats a bare integer (counts, days) with Persian digits. */
 export function formatNumber(value: number): string {
   if (!Number.isSafeInteger(value)) return "—";
