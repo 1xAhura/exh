@@ -67,24 +67,39 @@ pub struct CreateCar {
     pub purchase_price: Option<u64>,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub struct BankTransfer {
-    pub id: u32,
-    pub source_iban: String,
-    pub source_account_holder_name: String,
-    pub destination_iban: String,
-    pub destination_account_holder_name: String,
+#[derive(serde::Serialize, serde::Deserialize, Clone, PartialEq)]
+pub enum BankTransfer {
+    IbanToIban(IbanToIban),
+    CardToCard(CardToCard),
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, PartialEq)]
+pub struct IbanToIban {
+    pub source_iban: Option<String>,
+    pub source_account_holder_name: Option<String>,
+    pub destination_iban: Option<String>,
+    pub destination_account_holder_name: Option<String>,
     pub amount: u64,
     pub date: NaiveDate,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, PartialEq)]
+pub struct CardToCard {
+    pub source_card_number: Option<String>,
+    pub source_account_holder_name: Option<String>,
+    pub destination_card_number: Option<String>,
+    pub destination_account_holder_name: Option<String>,
+    pub amount: u64,
+    pub date: NaiveDate,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, PartialEq)]
 pub struct InstallmentCheck {
-    pub id: u32,
     pub amount: u64,
     pub payable_to: String,
     pub national_id: String,
     pub due_date: NaiveDate,
+    pub status: PaymentStatus,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -93,7 +108,6 @@ pub struct Payment {
     pub amount: u64,
     pub method: PaymentMethod,
     pub paid_at: Option<NaiveDate>,
-    pub status: PaymentStatus,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -101,7 +115,6 @@ pub struct PaymentDetail {
     pub amount: u64,
     pub method: PaymentMethod,
     pub paid_at: Option<NaiveDate>,
-    pub status: PaymentStatus,
     pub contract_summary: Option<ContractSummary>,
 }
 
@@ -110,18 +123,16 @@ pub struct CreatePayment {
     pub amount: u64,
     pub method: PaymentMethod,
     pub paid_at: Option<NaiveDate>,
-    pub status: PaymentStatus,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, PartialEq)]
 pub enum PaymentMethod {
-    Cash,
     BankTransfer(BankTransfer),
     Check(InstallmentCheck),
     CarExchange { car_id: u32 },
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, PartialEq)]
 pub enum PaymentStatus {
     Pending,
     Completed,
@@ -169,10 +180,10 @@ pub struct ProfitReport {
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct DealershipProfitSummary {
-    pub contracts_with_profit: u32,
-    pub contracts_missing_purchase_price: u32,
-    pub total_profit: i64,
+    pub total_contract_profit: i64,
     pub total_commission: u64,
+    pub total_operating_expenses: u64,
+    pub total_profit: i64,
 }
 
 fn commission_amount(price: u64, percent: f64) -> u64 {
@@ -210,12 +221,28 @@ pub enum ContractStatus {
     Unpaid,
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct OperatingExpense {
+    pub id: u32,
+    pub date: Option<NaiveDate>,
+    pub description: Option<String>,
+    pub price: u64,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct CreateOperatingExpense {
+    pub date: Option<NaiveDate>,
+    pub description: Option<String>,
+    pub price: u64,
+}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct AppState {
     pub people: Vec<Person>,
     pub cars: Vec<Car>,
     pub payments: Vec<Payment>,
     pub contracts: Vec<Contract>,
+    pub operating_expenses: Vec<OperatingExpense>,
 }
 
 impl AppState {
@@ -225,6 +252,7 @@ impl AppState {
             cars: vec![],
             payments: vec![],
             contracts: vec![],
+            operating_expenses: vec![],
         }
     }
 
@@ -235,12 +263,15 @@ impl AppState {
             .map_err(|e| format!("write state file failed: {}", e).to_lowercase())
     }
 
-    fn load() -> Self {
+    fn load() -> Result<Self, String> {
         if !std::path::Path::new(STATE_FILE_NAME).exists() {
-            return Self::new();
+            return Ok(Self::new());
         }
-        let json = std::fs::read_to_string(STATE_FILE_NAME).unwrap_or_default();
-        serde_json::from_str(&json).unwrap_or_else(|_| Self::new())
+
+        let json = std::fs::read_to_string(STATE_FILE_NAME)
+            .map_err(|e| format!("failed to read state file: {}", e))?;
+
+        serde_json::from_str(&json).map_err(|e| format!("failed to deserialize state: {}", e))
     }
 
     fn list_contracts(&self) -> Result<Vec<ContractSummary>, String> {
@@ -328,6 +359,10 @@ impl AppState {
         self.payments.clone()
     }
 
+    fn list_operating_expenses(&self) -> Vec<OperatingExpense> {
+        self.operating_expenses.clone()
+    }
+
     fn create_person(&mut self, new_person: CreatePerson) -> Result<u32, String> {
         let next_id = self
             .people
@@ -401,7 +436,7 @@ impl AppState {
         let next_id = self
             .payments
             .iter()
-            .map(|contract| contract.id)
+            .map(|payment| payment.id)
             .max()
             .unwrap_or(0)
             + 1;
@@ -411,7 +446,28 @@ impl AppState {
             amount: new_payment.amount,
             method: new_payment.method,
             paid_at: new_payment.paid_at,
-            status: new_payment.status,
+        });
+
+        Ok(next_id)
+    }
+
+    fn create_operating_expense(
+        &mut self,
+        new_expense: CreateOperatingExpense,
+    ) -> Result<u32, String> {
+        let next_id = self
+            .operating_expenses
+            .iter()
+            .map(|expense| expense.id)
+            .max()
+            .unwrap_or(0)
+            + 1;
+
+        self.operating_expenses.push(OperatingExpense {
+            id: next_id,
+            date: new_expense.date,
+            description: new_expense.description,
+            price: new_expense.price,
         });
 
         Ok(next_id)
@@ -480,6 +536,21 @@ impl AppState {
         }
     }
 
+    fn delete_operating_expense(&mut self, id: u32) -> Result<(), String> {
+        let index = self
+            .operating_expenses
+            .iter()
+            .position(|expense| expense.id == id);
+
+        match index {
+            Some(index) => {
+                self.operating_expenses.remove(index);
+                Ok(())
+            }
+            None => Err(format!("operating expense #{} not found", id)),
+        }
+    }
+
     fn update_person(&mut self, updated_person: Person) -> Result<(), String> {
         match self
             .people
@@ -504,21 +575,23 @@ impl AppState {
         }
     }
 
-    fn update_payment_status(
+    fn update_check_status(
         &mut self,
         payment_id: u32,
         status: PaymentStatus,
     ) -> Result<(), String> {
-        match self
+        let payment = self
             .payments
             .iter_mut()
             .find(|payment| payment.id == payment_id)
-        {
-            Some(payment) => {
-                payment.status = status;
+            .ok_or_else(|| format!("payment #{} not found", payment_id))?;
+
+        match &mut payment.method {
+            PaymentMethod::Check(check) => {
+                check.status = status;
                 Ok(())
             }
-            None => Err(format!("payment #{} not found", payment_id)),
+            _ => Err(format!("payment #{} is not a check", payment_id)),
         }
     }
 
@@ -537,6 +610,28 @@ impl AppState {
                 Ok(())
             }
             None => Err(format!("contract #{} not found", contract_id)),
+        }
+    }
+
+    fn update_operating_expense(
+        &mut self,
+        updated_expense: OperatingExpense,
+    ) -> Result<(), String> {
+        match self
+            .operating_expenses
+            .iter_mut()
+            .find(|expense| expense.id == updated_expense.id)
+        {
+            Some(expense) => {
+                *expense = updated_expense;
+                Ok(())
+            }
+            None => {
+                return Err(format!(
+                    "operating expense #{} not found!",
+                    updated_expense.id
+                ));
+            }
         }
     }
 
@@ -566,7 +661,6 @@ impl AppState {
                     amount: payment.amount,
                     method: payment.method.clone(),
                     paid_at: payment.paid_at,
-                    status: payment.status.clone(),
                     contract_summary: contract_summary,
                 })
             })
@@ -616,34 +710,37 @@ impl AppState {
     }
 
     fn get_dealership_profit_summary(&self) -> Result<DealershipProfitSummary, String> {
-        let mut total_profit: i128 = 0;
-        let mut total_commission: u128 = 0;
-        let mut contracts_with_profit: u32 = 0;
-        let mut contracts_missing_purchase_price: u32 = 0;
+        let mut total_contract_profit = 0;
+        let mut total_commission = 0;
+
+        let mut total_operating_expenses = 0;
 
         for contract in &self.contracts {
             let report = self.contract_profit(contract)?;
 
             match report.total_profit {
                 Some(profit) => {
-                    total_profit += profit as i128;
-                    contracts_with_profit += 1;
+                    total_contract_profit += profit;
                 }
-                None => {
-                    contracts_missing_purchase_price += 1;
-                }
+                None => {}
             }
 
             if let Some(commission) = report.commission_amount {
-                total_commission += commission as u128;
+                total_commission += commission;
             }
         }
 
+        for expense in &self.operating_expenses {
+            total_operating_expenses += expense.price;
+        }
+
+        let total_profit = total_contract_profit - total_operating_expenses as i64;
+
         Ok(DealershipProfitSummary {
-            contracts_with_profit,
-            contracts_missing_purchase_price,
-            total_profit: total_profit.clamp(i64::MIN as i128, i64::MAX as i128) as i64,
-            total_commission: total_commission.min(u64::MAX as u128) as u64,
+            total_contract_profit,
+            total_commission,
+            total_operating_expenses,
+            total_profit,
         })
     }
 
@@ -715,6 +812,15 @@ fn list_payments(state: tauri::State<Mutex<AppState>>) -> Result<Vec<Payment>, S
 }
 
 #[tauri::command]
+fn list_operating_expenses(
+    state: tauri::State<Mutex<AppState>>,
+) -> Result<Vec<OperatingExpense>, String> {
+    let db = state.lock().map_err(|e| e.to_string())?;
+
+    Ok(db.list_operating_expenses())
+}
+
+#[tauri::command]
 fn delete_person(state: tauri::State<Mutex<AppState>>, id: u32) -> Result<(), String> {
     let mut db = state.lock().map_err(|e| e.to_string())?;
     db.delete_person(id)?;
@@ -743,6 +849,13 @@ fn delete_contract(state: tauri::State<Mutex<AppState>>, id: u32) -> Result<(), 
 }
 
 #[tauri::command]
+fn delete_operating_expense(state: tauri::State<Mutex<AppState>>, id: u32) -> Result<(), String> {
+    let mut db = state.lock().map_err(|e| e.to_string())?;
+    db.delete_operating_expense(id)?;
+    db.save()
+}
+
+#[tauri::command]
 fn update_person(
     state: tauri::State<Mutex<AppState>>,
     updated_person: Person,
@@ -760,13 +873,13 @@ fn update_car(state: tauri::State<Mutex<AppState>>, updated_car: Car) -> Result<
 }
 
 #[tauri::command]
-fn update_payment_status(
+fn update_check_status(
     state: tauri::State<Mutex<AppState>>,
-    payment_id: u32,
+    installment_id: u32,
     status: PaymentStatus,
 ) -> Result<(), String> {
     let mut db = state.lock().map_err(|e| e.to_string())?;
-    db.update_payment_status(payment_id, status)?;
+    db.update_check_status(installment_id, status)?;
     db.save()
 }
 
@@ -778,6 +891,16 @@ fn update_contract_status(
 ) -> Result<(), String> {
     let mut db = state.lock().map_err(|e| e.to_string())?;
     db.update_contract_status(contract_id, status)?;
+    db.save()
+}
+
+#[tauri::command]
+fn update_operating_expense(
+    state: tauri::State<Mutex<AppState>>,
+    updated_expense: OperatingExpense,
+) -> Result<(), String> {
+    let mut db = state.lock().map_err(|e| e.to_string())?;
+    db.update_operating_expense(updated_expense)?;
     db.save()
 }
 
@@ -818,6 +941,17 @@ fn create_payment(
 ) -> Result<u32, String> {
     let mut db = state.lock().map_err(|e| e.to_string())?;
     let id = db.create_payment(payment)?;
+    db.save()?;
+    Ok(id)
+}
+
+#[tauri::command]
+fn create_operating_expense(
+    state: tauri::State<Mutex<AppState>>,
+    expense: CreateOperatingExpense,
+) -> Result<u32, String> {
+    let mut db = state.lock().map_err(|e| e.to_string())?;
+    let id = db.create_operating_expense(expense)?;
     db.save()?;
     Ok(id)
 }
@@ -900,18 +1034,22 @@ pub fn run() {
             list_people,
             list_cars,
             list_payments,
+            list_operating_expenses,
             delete_person,
             delete_car,
             delete_payment,
             delete_contract,
+            delete_operating_expense,
             update_person,
             update_car,
-            update_payment_status,
+            update_check_status,
             update_contract_status,
+            update_operating_expense,
             create_person,
             create_car,
             create_payment,
             create_contract,
+            create_operating_expense,
             get_person,
             get_car,
             get_payment_detail,
