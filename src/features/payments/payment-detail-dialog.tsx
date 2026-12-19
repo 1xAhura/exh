@@ -1,12 +1,13 @@
 import { ArrowLeft } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { PaymentMethodBadge, PaymentStatusBadge } from "@/components/common/domain-badges";
+import { PaymentMethodBadge, PaymentStatusBadge, BANK_TRANSFER_TYPE_LABELS } from "@/components/common/domain-badges";
 import { BackendDate, Identifier, MoneyText } from "@/components/common/value-text";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { ErrorState } from "@/components/ui/states";
 import { usePaymentDetail } from "@/hooks/use-payments";
+import { paymentStatusOf } from "@/utils/payment-state";
 import type { Payment } from "@/types/domain";
 
 function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
@@ -20,20 +21,36 @@ function DetailRow({ label, children }: { label: string; children: React.ReactNo
 
 /** Human-readable payload of the payment method (from the loaded Payment). */
 function MethodPayload({ payment }: { payment: Payment }) {
-  if (payment.method === "Cash") {
-    return <p className="text-[13px] leading-6 text-ink-3">پرداخت نقدی؛ جزئیات اضافه‌ای ندارد.</p>;
-  }
   if ("BankTransfer" in payment.method) {
-    const t = payment.method.BankTransfer;
+    const transfer = payment.method.BankTransfer;
+    if ("IbanToIban" in transfer) {
+      const t = transfer.IbanToIban;
+      return (
+        <div className="space-y-2">
+          <DetailRow label="نوع انتقال">{BANK_TRANSFER_TYPE_LABELS.IbanToIban}</DetailRow>
+          <DetailRow label="نام صاحب حساب مبدأ">{t.source_account_holder_name ?? "—"}</DetailRow>
+          <DetailRow label="شبا مبدأ">
+            <span className="dir-ltr"><Identifier value={t.source_iban} /></span>
+          </DetailRow>
+          <DetailRow label="نام صاحب حساب مقصد">{t.destination_account_holder_name ?? "—"}</DetailRow>
+          <DetailRow label="شبا مقصد">
+            <span className="dir-ltr"><Identifier value={t.destination_iban} /></span>
+          </DetailRow>
+          <DetailRow label="تاریخ انتقال">{<BackendDate iso={t.date} />}</DetailRow>
+        </div>
+      );
+    }
+    const t = transfer.CardToCard;
     return (
       <div className="space-y-2">
-        <DetailRow label="نام صاحب حساب مبدأ">{t.source_account_holder_name}</DetailRow>
-        <DetailRow label="شبا مبدأ">
-          <span className="dir-ltr"><Identifier value={t.source_iban} /></span>
+        <DetailRow label="نوع انتقال">{BANK_TRANSFER_TYPE_LABELS.CardToCard}</DetailRow>
+        <DetailRow label="نام صاحب کارت مبدأ">{t.source_account_holder_name ?? "—"}</DetailRow>
+        <DetailRow label="شماره کارت مبدأ">
+          <span className="dir-ltr"><Identifier value={t.source_card_number} /></span>
         </DetailRow>
-        <DetailRow label="نام صاحب حساب مقصد">{t.destination_account_holder_name}</DetailRow>
-        <DetailRow label="شبا مقصد">
-          <span className="dir-ltr"><Identifier value={t.destination_iban} /></span>
+        <DetailRow label="نام صاحب کارت مقصد">{t.destination_account_holder_name ?? "—"}</DetailRow>
+        <DetailRow label="شماره کارت مقصد">
+          <span className="dir-ltr"><Identifier value={t.destination_card_number} /></span>
         </DetailRow>
         <DetailRow label="تاریخ انتقال">{<BackendDate iso={t.date} />}</DetailRow>
       </div>
@@ -48,6 +65,7 @@ function MethodPayload({ payment }: { payment: Payment }) {
           <span className="dir-ltr"><Identifier value={c.national_id} /></span>
         </DetailRow>
         <DetailRow label="تاریخ سررسید">{<BackendDate iso={c.due_date} />}</DetailRow>
+        <DetailRow label="وضعیت چک">{<PaymentStatusBadge status={c.status} />}</DetailRow>
       </div>
     );
   }
@@ -62,6 +80,7 @@ function MethodPayload({ payment }: { payment: Payment }) {
 /**
  * Payment details (get_payment_detail): the method payload comes from the
  * loaded Payment; the owning-contract summary arrives fresh from the backend.
+ * The status badge is shown for checks only — other methods have no status.
  */
 export function PaymentDetailDialog({
   payment,
@@ -72,6 +91,7 @@ export function PaymentDetailDialog({
 }) {
   const navigate = useNavigate();
   const { data: detail, isPending, error, refetch } = usePaymentDetail(payment?.id ?? null);
+  const checkStatus = payment ? paymentStatusOf(payment) : null;
 
   return (
     <Dialog open={payment !== null} onOpenChange={onOpenChange}>
@@ -100,7 +120,7 @@ export function PaymentDetailDialog({
               </div>
               <div className="flex items-center gap-1.5">
                 <PaymentMethodBadge method={payment.method} />
-                <PaymentStatusBadge status={payment.status} />
+                {checkStatus !== null && <PaymentStatusBadge status={checkStatus} />}
               </div>
             </div>
 

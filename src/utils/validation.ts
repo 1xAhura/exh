@@ -68,6 +68,16 @@ export function isValidIban(input: string): boolean {
   return remainder === 1;
 }
 
+/** Validates a 16-digit bank card number (digits only, separators ignored). */
+export function isValidCardNumber(input: string): boolean {
+  return /^\d{16}$/.test(normalizeDigits(input).replace(/[\s-]/g, ""));
+}
+
+/** Normalizes a bank card number to its 16-digit form. */
+export function normalizeCardNumber(input: string): string {
+  return normalizeDigits(input).replace(/[\s-]/g, "");
+}
+
 /** Normalizes an IBAN to its canonical "IRxxxxxxxxxxxxxxxxxxxxxxxx" form. */
 export function normalizeIban(input: string): string {
   let v = normalizeDigits(input).toUpperCase().replace(/[\s-]/g, "");

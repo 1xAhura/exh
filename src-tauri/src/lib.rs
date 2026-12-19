@@ -1028,7 +1028,10 @@ fn save_state(state: tauri::State<Mutex<AppState>>) -> Result<String, String> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .manage(Mutex::new(AppState::load()))
+        .manage(Mutex::new(AppState::load().unwrap_or_else(|err| {
+            eprintln!("failed to load saved state, starting empty: {err}");
+            AppState::new()
+        })))
         .invoke_handler(tauri::generate_handler![
             list_contracts,
             list_people,

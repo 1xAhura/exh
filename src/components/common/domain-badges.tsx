@@ -1,11 +1,15 @@
 /**
  * Persian labels + badge tones for backend enum values. Centralized so all
  * screens use identical terminology (the wording mirrors the Rust enums).
+ *
+ * Note: the backend no longer has a "Cash" payment method — plain money
+ * movement is a BankTransfer (IbanToIban / CardToCard) labelled «نقدی».
  */
 
 import { Badge } from "@/components/ui/badge";
-import { Banknote, CarFront, Landmark, ScrollText } from "lucide-react";
-import type { ContractStatus, ContractType, PaymentMethod, PaymentStatus, StagedMethodTag } from "@/types/domain";
+import { CarFront, Landmark, ScrollText } from "lucide-react";
+import type { ContractStatus, ContractType, PaymentMethod, PaymentStatus, StagedMethodTag, BankTransferTag } from "@/types/domain";
+import { paymentStatusOf } from "@/utils/payment-state";
 
 export const CONTRACT_STATUS_LABELS: Record<ContractStatus, string> = {
   Paid: "تسویه‌شده",
@@ -24,10 +28,14 @@ export const CONTRACT_TYPE_LABELS: Record<ContractType, string> = {
 };
 
 export const METHOD_LABELS: Record<StagedMethodTag, string> = {
-  Cash: "نقدی",
-  BankTransfer: "انتقال بانکی",
+  BankTransfer: "نقدی",
   Check: "چک",
-  CarExchange: "معاوضه با خودرو",
+  CarExchange: "معاوضه",
+};
+
+export const BANK_TRANSFER_TYPE_LABELS: Record<BankTransferTag, string> = {
+  IbanToIban: "شبا به شبا",
+  CardToCard: "کارت به کارت",
 };
 
 export function contractStatusTone(status: ContractStatus): "success" | "warning" {
@@ -48,8 +56,16 @@ export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
   return <Badge tone={paymentStatusTone(status)}>{PAYMENT_STATUS_LABELS[status]}</Badge>;
 }
 
+/** Status badge for a payment — checks only; other methods have no status. */
+export function PaymentStateBadge({ payment }: { payment: { method: PaymentMethod; paid_at: string | null } }) {
+  const status = paymentStatusOf(payment);
+  if (status === null) {
+    return <span className="text-ink-3">—</span>;
+  }
+  return <PaymentStatusBadge status={status} />;
+}
+
 export function PaymentMethodBadge({ method }: { method: PaymentMethod }) {
-  if (method === "Cash") return <Badge tone="neutral">{METHOD_LABELS.Cash}</Badge>;
   if ("BankTransfer" in method) return <Badge tone="info">{METHOD_LABELS.BankTransfer}</Badge>;
   if ("Check" in method) return <Badge tone="warning">{METHOD_LABELS.Check}</Badge>;
   return <Badge tone="brand">{METHOD_LABELS.CarExchange}</Badge>;
@@ -57,7 +73,6 @@ export function PaymentMethodBadge({ method }: { method: PaymentMethod }) {
 
 /** Icon for a payment method discriminator. */
 export function methodIcon(tag: StagedMethodTag) {
-  if (tag === "Cash") return Banknote;
   if (tag === "BankTransfer") return Landmark;
   if (tag === "Check") return ScrollText;
   return CarFront;
@@ -65,7 +80,6 @@ export function methodIcon(tag: StagedMethodTag) {
 
 /** Normalizes an externally tagged PaymentMethod into its discriminator. */
 export function methodTag(method: PaymentMethod): StagedMethodTag {
-  if (method === "Cash") return "Cash";
   if ("BankTransfer" in method) return "BankTransfer";
   if ("Check" in method) return "Check";
   return "CarExchange";

@@ -1,4 +1,4 @@
-import { Banknote, CarFront, Coins, FileText, Plus, TrendingUp, Users, Wallet } from "lucide-react";
+import { Banknote, CarFront, Coins, FileText, Plus, TrendingUp, Users, Wallet, Receipt } from "lucide-react";
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { ContractStatusBadge } from "@/components/common/domain-badges";
@@ -12,6 +12,8 @@ import { useContracts, useDealershipProfitSummary } from "@/hooks/use-contracts"
 import { useCars } from "@/hooks/use-cars";
 import { usePeople } from "@/hooks/use-people";
 import { usePayments } from "@/hooks/use-payments";
+import { paymentState } from "@/utils/payment-state";
+import { cn } from "@/utils/cn";
 import { formatDateLong, groupDigits, toPersianDigits } from "@/utils/format";
 import { sumAmounts } from "@/utils/integer";
 import { isoToJalali, jalaliMonthName, todayISO } from "@/utils/jalali";
@@ -33,12 +35,15 @@ export function DashboardPage() {
 
   const paymentStats = useMemo(() => {
     if (!payments) return null;
-    const completed = payments.filter((p) => p.status === "Completed");
-    const pending = payments.filter((p) => p.status === "Pending");
+    // Collection state: checks follow their status; other methods count as
+    // collected once a paid_at date is recorded (see utils/payment-state).
+    const collected = sumAmounts(payments.filter((p) => paymentState(p) === "collected").map((p) => p.amount));
+    const pendingPayments = payments.filter((p) => paymentState(p) === "pending");
+    const pending = sumAmounts(pendingPayments.map((p) => p.amount));
     return {
-      collected: sumAmounts(completed.map((p) => p.amount)),
-      pending: sumAmounts(pending.map((p) => p.amount)),
-      pendingCount: pending.length,
+      collected,
+      pending,
+      pendingCount: pendingPayments.length,
     };
   }, [payments]);
 
@@ -103,11 +108,12 @@ export function DashboardPage() {
         }
       />
 
+      {/* All stat rows share the same lg:grid-cols-4 track so the cards
+          line up in straight columns (3-card rows widen their last card). */}
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard icon={FileText} label="کل قراردادها" value={stats ? toPersianDigits(stats.total) : "—"} tone="brand" />
         <StatCard icon={Banknote} label="تسویه‌شده" value={stats ? toPersianDigits(stats.paidCount) : "—"} tone="success" />
-        <StatCard icon={Wallet} label="در جریان" value={stats ? toPersianDigits(stats.unpaidCount) : "—"} tone="warning" />
-        <StatCard icon={TrendingUp} label="ارزش کل قراردادها" value={stats ? formatValue(stats.totalValue) : "—"} tone="neutral" />
+        <StatCard className="lg:col-span-2" icon={Wallet} label="در جریان" value={stats ? toPersianDigits(stats.unpaidCount) : "—"} tone="warning" />
       </div>
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -122,8 +128,9 @@ export function DashboardPage() {
         />
       </div>
 
-      {/* Profit KPIs — computed by the backend (get_dealership_profit_summary). */}
-      <div className="mb-4 grid grid-cols-2 gap-3">
+      {/* Profit KPIs — computed by the backend (get_dealership_profit_summary);
+          net profit is contract profit minus operating expenses. */}
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
           icon={TrendingUp}
           label="سود خالص نمایشگاه"
@@ -135,6 +142,13 @@ export function DashboardPage() {
           label="جمع کمیسیون‌ها"
           value={profitSummary ? formatValue(profitSummary.total_commission) : "—"}
           tone="brand"
+        />
+        <StatCard
+          className="lg:col-span-2"
+          icon={Receipt}
+          label="جمع هزینه‌های جاری"
+          value={profitSummary ? formatValue(profitSummary.total_operating_expenses) : "—"}
+          tone="warning"
         />
       </div>
 
@@ -170,9 +184,6 @@ export function DashboardPage() {
             <ValueRow label="تسویه‌شده" value={stats ? formatValue(stats.paidValue) : "—"} className="text-success" />
             <ValueRow label="در جریان" value={stats ? formatValue(stats.unpaidValue) : "—"} className="text-warning" />
             <ValueRow label="جمع کل" value={stats ? formatValue(stats.totalValue) : "—"} className="text-ink font-semibold" />
-            <p className="text-xs leading-5 text-ink-3">
-              مبالغ بر اساس قیمت توافق‌شده قراردادهاست؛ تسویه‌شده یعنی قراردادی که در هسته برنامه با وضعیت «تسویه‌شده» ثبت شده است.
-            </p>
           </CardBody>
         </Card>
       </div>
@@ -252,14 +263,17 @@ function StatCard({
   label,
   value,
   tone,
+  className,
 }: {
   icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
   label: string;
   value: string;
   tone: keyof typeof TONE_CLASSES;
+  /** Extra grid placement classes (e.g. lg:col-span-2). */
+  className?: string;
 }) {
   return (
-    <Card className="flex items-center gap-3 px-4 py-3.5">
+    <Card className={cn("flex items-center gap-3 px-4 py-3.5", className)}>
       <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${TONE_CLASSES[tone]}`}>
         <Icon size={17} strokeWidth={2} />
       </div>

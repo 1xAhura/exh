@@ -1,6 +1,6 @@
 /**
  * Payment commands — mirrors the payment commands in lib.rs:
- * `list_payments`, `create_payment`, `update_payment_status`,
+ * `list_payments`, `create_payment`, `update_check_status`,
  * `delete_payment`, `get_payment_detail`.
  */
 
@@ -15,8 +15,13 @@ export function createPayment(payment: CreatePayment): Promise<number> {
   return invoke<number>("create_payment", { payment });
 }
 
-export function updatePaymentStatus(paymentId: number, status: PaymentStatus): Promise<void> {
-  return invoke<void>("update_payment_status", { paymentId, status });
+/**
+ * Updates the status of a CHECK payment (update_check_status). The backend
+ * names the argument installment_id and rejects the command for non-check
+ * payments ("payment #N is not a check").
+ */
+export function updateCheckStatus(paymentId: number, status: PaymentStatus): Promise<void> {
+  return invoke<void>("update_check_status", { installmentId: paymentId, status });
 }
 
 export function deletePayment(id: number): Promise<void> {

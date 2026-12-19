@@ -16,51 +16,65 @@ import {
   useCreatePayment,
   useDeletePayment,
   usePayments,
-  useUpdatePaymentStatus,
+  useUpdateCheckStatus,
 } from "@/hooks/use-payments";
+import { paymentStatusOf, paymentState } from "@/utils/payment-state";
 import { formatRial, toPersianDigits } from "@/utils/format";
 import { sumAmounts } from "@/utils/integer";
-import type { Payment, PaymentStatus } from "@/types/domain";
+import type { Payment, StagedMethodTag } from "@/types/domain";
 
-type StatusFilter = "all" | PaymentStatus;
+type MethodFilter = "all" | StagedMethodTag;
+
+const METHOD_FILTER_LABELS: Record<MethodFilter, string> = {
+  all: "همه",
+  BankTransfer: "نقدی",
+  Check: "چک",
+  CarExchange: "معاوضه",
+};
 
 /**
  * Payments directory — backed by list_payments. Create through the draft
- * dialog, settle/cancel through update_payment_status, inspect through
+ * dialog, settle/cancel checks through update_check_status, inspect through
  * get_payment_detail and remove through delete_payment (the backend also
- * detaches a deleted payment from its contract).
+ * detaches a deleted payment from its contract). Status and check actions
+ * apply to checks only; other methods are collected once a paid_at date
+ * is recorded.
  */
 export function PaymentsPage() {
   const { data, isPending, error, refetch } = usePayments();
-  const updateStatus = useUpdatePaymentStatus();
+  const updateStatus = useUpdateCheckStatus();
   const createPayment = useCreatePayment();
   const deletePayment = useDeletePayment();
   const [draftOpen, setDraftOpen] = useState(false);
   const [detailPayment, setDetailPayment] = useState<Payment | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Payment | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Payment | null>(null);
-  const [filter, setFilter] = useState<StatusFilter>("all");
+  const [filter, setFilter] = useState<MethodFilter>("all");
 
   const filtered = useMemo(() => {
     if (!data) return [];
     return [...data]
       .sort((a, b) => b.id - a.id)
-      .filter((p) => (filter === "all" ? true : p.status === filter));
+      .filter((p) => {
+        if (filter === "all") return true;
+        if ("BankTransfer" in p.method) return filter === "BankTransfer";
+        if ("Check" in p.method) return filter === "Check";
+        return filter === "CarExchange";
+      });
   }, [data, filter]);
 
   const totals = useMemo(() => {
     if (!data) return { count: 0, collected: 0, pending: 0 };
-    const active = data.filter((p) => p.status !== "Cancelled");
-    const collected = sumAmounts(data.filter((p) => p.status === "Completed").map((p) => p.amount));
-    const pending = sumAmounts(data.filter((p) => p.status === "Pending").map((p) => p.amount));
-    return { count: active.length, collected, pending };
+    const collected = sumAmounts(data.filter((p) => paymentState(p) === "collected").map((p) => p.amount));
+    const pending = sumAmounts(data.filter((p) => paymentState(p) === "pending").map((p) => p.amount));
+    return { count: data.length, collected, pending };
   }, [data]);
 
   return (
     <>
       <PageHeader
         title="پرداخت‌ها"
-        description="فهرست کامل پرداخت‌های هسته برنامه؛ نقدی، انتقال بانکی، چک و معاوضه، با پیگیری وضعیت."
+        description="فهرست کامل پرداخت‌ها؛ نقدی، چک و معاوضه، با پیگیری وضعیت چک‌ها."
         actions={
           <Button onClick={() => setDraftOpen(true)}>
             <Plus size={16} />
@@ -71,7 +85,7 @@ export function PaymentsPage() {
 
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <Card className="px-4 py-3.5">
-          <p className="text-xs text-ink-3">پرداخت‌های فعال</p>
+          <p className="text-xs text-ink-3">تعداد پرداخت‌ها</p>
           <p className="mt-1.5 text-lg font-bold text-ink">{data ? toPersianDigits(totals.count) : "—"}</p>
         </Card>
         <Card className="px-4 py-3.5">
@@ -91,15 +105,13 @@ export function PaymentsPage() {
             پرداخت‌ها
             {data && <span className="text-xs font-normal text-ink-3">({toPersianDigits(data.length)} مورد)</span>}
           </div>
-          <Segmented<StatusFilter>
+          <Segmented<MethodFilter>
             size="sm"
-            ariaLabel="فیلتر وضعیت"
-            items={[
-              { value: "all", label: "همه" },
-              { value: "Pending", label: "در انتظار" },
-              { value: "Completed", label: "وصول‌شده" },
-              { value: "Cancelled", label: "لغو‌شده" },
-            ]}
+            ariaLabel="فیلتر روش پرداخت"
+            items={(["all", "BankTransfer", "Check", "CarExchange"] as MethodFilter[]).map((value) => ({
+              value,
+              label: METHOD_FILTER_LABELS[value],
+            }))}
             value={filter}
             onChange={setFilter}
           />
@@ -131,7 +143,7 @@ export function PaymentsPage() {
             action={<Button onClick={() => setDraftOpen(true)}><Plus size={16} />ثبت پرداخت</Button>}
           />
         ) : filtered.length === 0 ? (
-          <EmptyState icon={Wallet} title="پرداختی با این وضعیت نیست" description="فیلتر وضعیت را تغییر دهید." />
+          <EmptyState icon={Wallet} title="پرداختی با این روش ثبت نشده است" description="فیلتر روش پرداخت را تغییر دهید." />
         ) : (
           <TableWrap className="px-2 pb-2">
             <Table>
@@ -146,72 +158,79 @@ export function PaymentsPage() {
                 </TR>
               </THead>
               <TBody>
-                {filtered.map((payment) => (
-                  <TR key={payment.id} onClick={() => setDetailPayment(payment)} title="مشاهده جزئیات پرداخت">
-                    <TD className="text-ink-3">
-                      <Identifier value={payment.id} />
-                    </TD>
-                    <TD>
-                      <MoneyText amount={payment.amount} className="font-medium text-ink" />
-                    </TD>
-                    <TD><PaymentMethodBadge method={payment.method} /></TD>
-                    <TD><PaymentStatusBadge status={payment.status} /></TD>
-                    <TD><BackendDate iso={payment.paid_at} /></TD>
-                    <TD align="end">
-                      <div className="flex items-center justify-end gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={payment.status === "Completed" || updateStatus.isPending}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            updateStatus.mutate({ id: payment.id, status: "Completed" });
-                          }}
-                        >
-                          وصول شد
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-danger hover:bg-danger-soft"
-                          disabled={payment.status === "Cancelled" || updateStatus.isPending}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setCancelTarget(payment);
-                          }}
-                        >
-                          لغو
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label="جزئیات پرداخت"
-                          title="جزئیات پرداخت"
-                          className="text-ink-3 hover:bg-surface-2 hover:text-ink"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDetailPayment(payment);
-                          }}
-                        >
-                          <Eye size={15} />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label="حذف پرداخت"
-                          title="حذف پرداخت"
-                          className="text-ink-3 hover:bg-danger-soft hover:text-danger"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDeleteTarget(payment);
-                          }}
-                        >
-                          <Trash2 size={15} />
-                        </Button>
-                      </div>
-                    </TD>
-                  </TR>
-                ))}
+                {filtered.map((payment) => {
+                  const checkStatus = paymentStatusOf(payment);
+                  return (
+                    <TR key={payment.id} onClick={() => setDetailPayment(payment)} title="مشاهده جزئیات پرداخت">
+                      <TD className="text-ink-3">
+                        <Identifier value={payment.id} />
+                      </TD>
+                      <TD>
+                        <MoneyText amount={payment.amount} className="font-medium text-ink" />
+                      </TD>
+                      <TD><PaymentMethodBadge method={payment.method} /></TD>
+                      <TD>{checkStatus !== null ? <PaymentStatusBadge status={checkStatus} /> : <span className="text-ink-3">—</span>}</TD>
+                      <TD><BackendDate iso={payment.paid_at} /></TD>
+                      <TD align="end">
+                        <div className="flex items-center justify-end gap-1">
+                          {checkStatus !== null && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={checkStatus === "Completed" || updateStatus.isPending}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                updateStatus.mutate({ id: payment.id, status: "Completed" });
+                              }}
+                            >
+                              وصول شد
+                            </Button>
+                          )}
+                          {checkStatus !== null && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="text-danger hover:bg-danger-soft"
+                              disabled={checkStatus === "Cancelled" || updateStatus.isPending}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setCancelTarget(payment);
+                              }}
+                            >
+                              لغو
+                            </Button>
+                          )}
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="جزئیات پرداخت"
+                            title="جزئیات پرداخت"
+                            className="text-ink-3 hover:bg-surface-2 hover:text-ink"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDetailPayment(payment);
+                            }}
+                          >
+                            <Eye size={15} />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="حذف پرداخت"
+                            title="حذف پرداخت"
+                            className="text-ink-3 hover:bg-danger-soft hover:text-danger"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDeleteTarget(payment);
+                            }}
+                          >
+                            <Trash2 size={15} />
+                          </Button>
+                        </div>
+                      </TD>
+                    </TR>
+                  );
+                })}
               </TBody>
             </Table>
           </TableWrap>
@@ -240,16 +259,16 @@ export function PaymentsPage() {
       <ConfirmDialog
         open={cancelTarget !== null}
         onOpenChange={(open) => { if (!open) setCancelTarget(null); }}
-        title="لغو پرداخت"
+        title="لغو چک"
         message={
           cancelTarget && (
             <>
-              پرداخت با شناسه <Identifier value={cancelTarget.id} /> به مبلغ {formatRial(cancelTarget.amount)} لغو
+              چک با شناسه <Identifier value={cancelTarget.id} /> به مبلغ {formatRial(cancelTarget.amount)} لغو
               شود؟ مبلغ آن از جمع پرداخت‌ها خارج می‌شود.
             </>
           )
         }
-        confirmLabel="لغو پرداخت"
+        confirmLabel="لغو چک"
         loading={updateStatus.isPending}
         onConfirm={() => {
           if (cancelTarget) {

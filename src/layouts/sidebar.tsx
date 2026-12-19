@@ -1,4 +1,4 @@
-import { CarFront, FileText, LayoutDashboard, Users, Wallet } from "lucide-react";
+import { CarFront, FileText, LayoutDashboard, Receipt, Users, Wallet } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { cn } from "@/utils/cn";
 
@@ -6,6 +6,7 @@ const items = [
   { to: "/", label: "داشبورد", icon: LayoutDashboard, end: true },
   { to: "/contracts", label: "قراردادها", icon: FileText, end: false },
   { to: "/payments", label: "پرداخت‌ها", icon: Wallet, end: false },
+  { to: "/expenses", label: "هزینه‌های جاری", icon: Receipt, end: false },
   { to: "/people", label: "اشخاص", icon: Users, end: false },
   { to: "/vehicles", label: "خودروها", icon: CarFront, end: false },
 ] as const;

@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRight, CheckCircle2, CircleDashed, Link2, Plus, Trash2, Pencil } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CONTRACT_TYPE_LABELS, methodIcon, METHOD_LABELS, PaymentStatusBadge } from "@/components/common/domain-badges";
+import { CONTRACT_TYPE_LABELS, methodIcon, METHOD_LABELS, BANK_TRANSFER_TYPE_LABELS, PaymentStateBadge } from "@/components/common/domain-badges";
 import { CarSummaryCard, PersonSummaryCard } from "@/components/common/summary-cards";
 import { Identifier, MoneyText } from "@/components/common/value-text";
 import { JalaliDatePicker, TimeInput } from "@/components/ui/date-picker";
@@ -15,7 +15,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { CarPicker, PersonPicker } from "./pickers";
 import { computeTotals } from "./contract-financials";
 import { PaymentDraftDialog } from "@/features/payments/payment-draft-dialog";
-import { fromPayment, toCreatePayment, type PaymentDraft } from "@/features/payments/payment-draft";
+import { draftMethod, draftPaidAt, fromPayment, toCreatePayment, type PaymentDraft } from "@/features/payments/payment-draft";
 import { createPayment, getPaymentDetail } from "@/services/tauri/payments.service";
 import { useCar, useCars } from "@/hooks/use-cars";
 import { usePeople, usePerson } from "@/hooks/use-people";
@@ -25,6 +25,7 @@ import { useSessionStore } from "@/stores/session-store";
 import { toastError, toastSuccess } from "@/stores/toast-store";
 import { formatRial, toPersianDigits } from "@/utils/format";
 import { normalizeDecimal } from "@/utils/validation";
+import { paymentState } from "@/utils/payment-state";
 import { sumAmounts } from "@/utils/integer";
 import { cn } from "@/utils/cn";
 import type { ContractStatus, ContractType, CreateContract, Payment, StagedMethodTag } from "@/types/domain";
@@ -85,12 +86,16 @@ export function NewContractPage() {
   const totals = useMemo(() => {
     const priceValue = price === "" ? 0 : Number(price);
     const safePrice = Number.isSafeInteger(priceValue) && priceValue > 0 ? priceValue : 0;
-    const committed = sumAmounts(
-      staged.filter((s) => s.draft.status !== "Cancelled").map((s) => Number(s.draft.amount)),
-    );
-    const collected = sumAmounts(staged.filter((s) => s.draft.status === "Completed").map((s) => Number(s.draft.amount)));
-    const pending = sumAmounts(staged.filter((s) => s.draft.status === "Pending").map((s) => Number(s.draft.amount)));
-    const remaining = safePrice === 0 ? 0 : computeTotals(safePrice, staged.map((s) => ({ amount: Number(s.draft.amount), status: s.draft.status }))).remaining;
+    // Staged drafts get the same collection semantics as backend payments.
+    const pseudo = staged.map((s) => ({
+      amount: Number(s.draft.amount),
+      method: draftMethod(s.draft),
+      paid_at: draftPaidAt(s.draft),
+    }));
+    const committed = sumAmounts(pseudo.filter((p) => paymentState(p) !== "cancelled").map((p) => p.amount));
+    const collected = sumAmounts(pseudo.filter((p) => paymentState(p) === "collected").map((p) => p.amount));
+    const pending = sumAmounts(pseudo.filter((p) => paymentState(p) === "pending").map((p) => p.amount));
+    const remaining = safePrice === 0 ? 0 : computeTotals(safePrice, pseudo).remaining;
     return { priceValue: safePrice, committed, collected, pending, remaining, overpaid: remaining < 0 };
   }, [price, staged]);
 
@@ -220,11 +225,11 @@ export function NewContractPage() {
     return Math.floor((priceValue * bps + 5_000) / 10_000);
   }, [price, commission]);
 
-  /** Pending payments not staged yet — attach candidates from list_payments. */
+  /** Payments awaiting collection, not staged yet — attach candidates from list_payments. */
   const attachable = useMemo(() => {    if (!allPayments) return [];
     const stagedIds = new Set(staged.map((s) => s.backendId).filter((x): x is number => x !== undefined));
     return allPayments
-      .filter((p) => p.status === "Pending" && !stagedIds.has(p.id))
+      .filter((p) => paymentState(p) === "pending" && !stagedIds.has(p.id))
       .sort((a, b) => b.id - a.id);
   }, [allPayments, staged]);
 
@@ -445,23 +450,28 @@ export function NewContractPage() {
               <CardBody className="space-y-2">
                 {staged.length === 0 && (
                   <p className="rounded-lg bg-surface-2 px-3 py-3 text-xs leading-6 text-ink-3">
-                    هنوز پرداختی ثبت نشده است. می‌توانید پیش‌پرداخت، انتقال بانکی، چک‌های اقساطی یا معاوضه خودرو را این‌جا اضافه کنید؛
+                    هنوز پرداختی ثبت نشده است. می‌توانید پیش‌پرداخت نقدی، چک‌های اقساطی یا معاوضه را این‌جا اضافه کنید؛
                     همچنین می‌توانید قرارداد را بدون پرداخت ثبت و پرداخت‌ها را بعداً از بخش «پرداخت‌ها» ثبت کنید.
                   </p>
                 )}
                 {staged.map((item, index) => {
                   const Icon = methodIcon(item.draft.methodTag as StagedMethodTag);
+                  const methodLabel =
+                    METHOD_LABELS[item.draft.methodTag as StagedMethodTag] +
+                    (item.draft.methodTag === "BankTransfer"
+                      ? ` (${BANK_TRANSFER_TYPE_LABELS[item.draft.bankType]})`
+                      : "");
                   return (
                     <div key={item.draft.uid} className="flex items-center gap-2 rounded-lg border border-line px-3 py-2.5">
                       <Icon size={16} className="shrink-0 text-ink-3" />
                       <div className="min-w-0 flex-1">
                         <p className="text-[13px] font-medium text-ink">
-                          {METHOD_LABELS[item.draft.methodTag as StagedMethodTag]}
+                          {methodLabel}
                           {item.backendId !== undefined && <span className="ms-1.5 text-xs font-normal text-success">ثبت‌شده</span>}
                         </p>
                         <p className="mt-0.5 text-xs text-ink-3"><MoneyText amount={Number(item.draft.amount)} /></p>
                       </div>
-                      <PaymentStatusBadge status={item.draft.status} />
+                      <PaymentStateBadge payment={{ method: draftMethod(item.draft), paid_at: draftPaidAt(item.draft) }} />
                       <div className="flex items-center">
                         <button
                           onClick={() => { setEditingIndex(index); setDraftOpen(true); }}
@@ -504,7 +514,7 @@ export function NewContractPage() {
                     اتصال پرداخت ثبت‌شده
                   </p>
                   <p className="mt-1 text-xs leading-5 text-ink-3">
-                    پرداخت‌های «در انتظار» که قبلاً در هسته برنامه ثبت شده‌اند و به قرارداد دیگری متصل نیستند، بدون ثبت مجدد به این قرارداد افزوده می‌شوند.
+                    پرداخت‌های در انتظار وصول که قبلاً در هسته برنامه ثبت شده‌اند و به قرارداد دیگری متصل نیستند، بدون ثبت مجدد به این قرارداد افزوده می‌شوند.
                   </p>
                   {paymentsPending ? (
                     <div className="mt-2 flex items-center justify-center gap-2 rounded-md bg-surface-2 px-3 py-2.5 text-xs text-ink-3">

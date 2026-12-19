@@ -4,37 +4,58 @@
  *
  * Important backend mapping decisions:
  * - `Payment.amount` is the single authoritative amount of the record. When
- *   the method is BankTransfer or Check, the backend payload also carries an
- *   `amount` inside the method object; we always store the same value there
- *   to prevent any double counting or divergence.
- * - The backend echoes whatever inner object it receives; the inner `id`
- *   fields are not referenced anywhere, so they are sent as 0.
- * - `paid_at` (when the money actually moved) is kept separate from the
- *   method-specific dates (transfer document date, check due date).
- * - Default status depends on the method: cash is typically collected on the
- *   spot (Completed), while transfers and checks start as Pending.
+ *   the method is a bank transfer or a check, the backend payload also
+ *   carries an `amount` inside the method object; we always store the same
+ *   value there to prevent any double counting or divergence.
+ * - The backend has no "Cash" method: plain money movement is a
+ *   BankTransfer, in one of two sub-types — IbanToIban (شبا) or CardToCard
+ *   (کارت به کارت) — labelled «نقدی» in the UI.
+ * - Dates are handled per method, exactly as the product rules require:
+ *   cash («نقدی») asks only for تاریخ انتقال — the day the bank transfer
+ *   actually took place — and there is no separate تاریخ وصول field (paid_at
+ *   follows the transfer date); checks ask only for تاریخ سررسید, which maps
+ *   to `due_date` inside InstallmentCheck, and their `paid_at` stays null;
+ *   car exchanges carry no date field and are dated the registration day.
+ * - Only checks carry a status (inside InstallmentCheck); the draft keeps a
+ *   `status` field that is used exclusively for the Check method.
  */
 
-import type { CreatePayment, PaymentStatus, StagedMethodTag } from "@/types/domain";
+import type {
+  BankTransferTag,
+  CreatePayment,
+  Payment,
+  PaymentMethod,
+  PaymentStatus,
+  StagedMethodTag,
+} from "@/types/domain";
 import { MAX_SAFE_RIAL } from "@/utils/integer";
-import { isValidIban, isValidNationalId, normalizeDigits, normalizeIban } from "@/utils/validation";
-import { methodTag } from "@/components/common/domain-badges";
-import type { BankTransfer, InstallmentCheck, Payment, PaymentMethod } from "@/types/domain";
+import { todayISO } from "@/utils/jalali";
+import {
+  isValidCardNumber,
+  isValidIban,
+  isValidNationalId,
+  normalizeCardNumber,
+  normalizeDigits,
+  normalizeIban,
+} from "@/utils/validation";
 
 export interface PaymentDraft {
   uid: string;
   methodTag: StagedMethodTag;
+  /** Bank-transfer sub-type — only meaningful when methodTag is BankTransfer. */
+  bankType: BankTransferTag;
   /** Digit-only string (RialInput). */
   amount: string;
-  status: PaymentStatus;
-  paidAt: string | null;
-  // BankTransfer specifics
-  transferDate: string | null;
-  sourceIban: string;
+  // BankTransfer («نقدی») specifics — the transfer date is user-entered
+  /** IBAN (for شبا) or 16-digit card number (for کارت به کارت). */
+  sourceAccount: string;
   sourceHolder: string;
-  destIban: string;
+  destAccount: string;
   destHolder: string;
-  // Check specifics
+  /** تاریخ انتقال — when the bank transfer actually took place. */
+  transferDate: string | null;
+  // Check specifics — the only method with a status and a date
+  status: PaymentStatus;
   dueDate: string | null;
   payableTo: string;
   checkNationalId: string;
@@ -42,18 +63,18 @@ export interface PaymentDraft {
   exchangeCarId: number | null;
 }
 
-export function newPaymentDraft(methodTag: StagedMethodTag = "Cash", uid?: string): PaymentDraft {
+export function newPaymentDraft(methodTag: StagedMethodTag = "BankTransfer", uid?: string): PaymentDraft {
   return {
     uid: uid ?? crypto.randomUUID(),
     methodTag,
+    bankType: "CardToCard",
     amount: "",
-    status: methodTag === "Cash" ? "Completed" : "Pending",
-    paidAt: null,
-    transferDate: null,
-    sourceIban: "",
+    sourceAccount: "",
     sourceHolder: "",
-    destIban: "",
+    destAccount: "",
     destHolder: "",
+    transferDate: null,
+    status: "Pending",
     dueDate: null,
     payableTo: "",
     checkNationalId: "",
@@ -71,9 +92,14 @@ export function validatePaymentDraft(draft: PaymentDraft): Record<string, string
 
   if (draft.methodTag === "BankTransfer") {
     if (!draft.transferDate) errors.transferDate = "تاریخ انتقال الزامی است";
-    if (!isValidIban(draft.sourceIban)) errors.sourceIban = "شماره شبا مبدأ معتبر نیست";
+    if (draft.bankType === "IbanToIban") {
+      if (!isValidIban(draft.sourceAccount)) errors.sourceAccount = "شماره شبا مبدأ معتبر نیست";
+      if (!isValidIban(draft.destAccount)) errors.destAccount = "شماره شبا مقصد معتبر نیست";
+    } else {
+      if (!isValidCardNumber(draft.sourceAccount)) errors.sourceAccount = "شماره کارت مبدأ باید ۱۶ رقم باشد";
+      if (!isValidCardNumber(draft.destAccount)) errors.destAccount = "شماره کارت مقصد باید ۱۶ رقم باشد";
+    }
     if (!draft.sourceHolder.trim()) errors.sourceHolder = "نام صاحب حساب مبدأ الزامی است";
-    if (!isValidIban(draft.destIban)) errors.destIban = "شماره شبا مقصد معتبر نیست";
     if (!draft.destHolder.trim()) errors.destHolder = "نام صاحب حساب مقصد الزامی است";
   }
 
@@ -90,68 +116,109 @@ export function validatePaymentDraft(draft: PaymentDraft): Record<string, string
   return errors;
 }
 
-/** Converts a valid draft into the exact CreatePayment payload. */
-export function toCreatePayment(draft: PaymentDraft): CreatePayment {
+/** The PaymentMethod payload of a draft (also used for totals math). */
+export function draftMethod(draft: PaymentDraft): PaymentMethod {
   const amount = Number(draft.amount);
-  let method: CreatePayment["method"];
-  if (draft.methodTag === "Cash") {
-    method = "Cash";
-  } else if (draft.methodTag === "BankTransfer") {
-    method = {
+  if (draft.methodTag === "BankTransfer") {
+    // تاریخ انتقال is user-entered; the fallback only guards unvalidated drafts.
+    if (draft.bankType === "IbanToIban") {
+      return {
+        BankTransfer: {
+          IbanToIban: {
+            source_iban: normalizeIban(draft.sourceAccount),
+            source_account_holder_name: draft.sourceHolder.trim() || null,
+            destination_iban: normalizeIban(draft.destAccount),
+            destination_account_holder_name: draft.destHolder.trim() || null,
+            amount,
+            date: (draft.transferDate ?? todayISO()) as string,
+          },
+        },
+      };
+    }
+    return {
       BankTransfer: {
-        id: 0,
-        source_iban: normalizeIban(draft.sourceIban),
-        source_account_holder_name: draft.sourceHolder.trim(),
-        destination_iban: normalizeIban(draft.destIban),
-        destination_account_holder_name: draft.destHolder.trim(),
-        amount,
-        date: draft.transferDate as string,
+        CardToCard: {
+          source_card_number: normalizeCardNumber(draft.sourceAccount) || null,
+          source_account_holder_name: draft.sourceHolder.trim() || null,
+          destination_card_number: normalizeCardNumber(draft.destAccount) || null,
+          destination_account_holder_name: draft.destHolder.trim() || null,
+          amount,
+          date: (draft.transferDate ?? todayISO()) as string,
+        },
       },
     };
-  } else if (draft.methodTag === "Check") {
-    method = {
+  }
+  if (draft.methodTag === "Check") {
+    return {
       Check: {
-        id: 0,
         amount,
         payable_to: draft.payableTo.trim(),
         national_id: normalizeDigits(draft.checkNationalId),
-        due_date: draft.dueDate as string,
+        due_date: (draft.dueDate ?? todayISO()) as string,
+        status: draft.status,
       },
     };
-  } else {
-    method = { CarExchange: { car_id: draft.exchangeCarId as number } };
   }
+  return { CarExchange: { car_id: draft.exchangeCarId as number } };
+}
+
+/**
+ * paid_at for a draft: the user-entered transfer date for bank transfers
+ * (the money moved that day), null for checks, the registration day for
+ * car exchanges.
+ */
+export function draftPaidAt(draft: PaymentDraft): string | null {
+  if (draft.methodTag === "Check") return null;
+  if (draft.methodTag === "BankTransfer") return draft.transferDate ?? todayISO();
+  return todayISO();
+}
+
+/** Converts a valid draft into the exact CreatePayment payload. */
+export function toCreatePayment(draft: PaymentDraft): CreatePayment {
   return {
-    amount,
-    method,
-    paid_at: draft.paidAt,
-    status: draft.status,
+    amount: Number(draft.amount),
+    method: draftMethod(draft),
+    paid_at: draftPaidAt(draft),
   };
 }
 
 /** Rebuilds a draft from an existing backend payment (for editing in-session). */
 export function fromPayment(payment: Payment): PaymentDraft {
-  const tag = methodTag(payment.method);
-  const draft = newPaymentDraft(tag, crypto.randomUUID());
+  const method = payment.method;
+  const draft = newPaymentDraft(
+    "BankTransfer" in method ? "BankTransfer" : "Check" in method ? "Check" : "CarExchange",
+    crypto.randomUUID(),
+  );
   draft.amount = String(payment.amount);
-  draft.status = payment.status;
-  draft.paidAt = payment.paid_at;
-  if (tag === "BankTransfer") {
-    const t = (payment.method as Extract<PaymentMethod, { BankTransfer: BankTransfer }>).BankTransfer;
-    draft.transferDate = t.date;
-    draft.sourceIban = t.source_iban;
-    draft.sourceHolder = t.source_account_holder_name;
-    draft.destIban = t.destination_iban;
-    draft.destHolder = t.destination_account_holder_name;
+  if ("BankTransfer" in method) {
+    const transfer = method.BankTransfer;
+    if ("IbanToIban" in transfer) {
+      const payload = transfer.IbanToIban;
+      draft.bankType = "IbanToIban";
+      draft.transferDate = payload.date;
+      draft.sourceAccount = payload.source_iban ?? "";
+      draft.sourceHolder = payload.source_account_holder_name ?? "";
+      draft.destAccount = payload.destination_iban ?? "";
+      draft.destHolder = payload.destination_account_holder_name ?? "";
+    } else {
+      const payload = transfer.CardToCard;
+      draft.bankType = "CardToCard";
+      draft.transferDate = payload.date;
+      draft.sourceAccount = payload.source_card_number ?? "";
+      draft.sourceHolder = payload.source_account_holder_name ?? "";
+      draft.destAccount = payload.destination_card_number ?? "";
+      draft.destHolder = payload.destination_account_holder_name ?? "";
+    }
   }
-  if (tag === "Check") {
-    const c = (payment.method as Extract<PaymentMethod, { Check: InstallmentCheck }>).Check;
-    draft.dueDate = c.due_date;
-    draft.payableTo = c.payable_to;
-    draft.checkNationalId = c.national_id;
+  if ("Check" in method) {
+    const check = method.Check;
+    draft.status = check.status;
+    draft.dueDate = check.due_date;
+    draft.payableTo = check.payable_to;
+    draft.checkNationalId = check.national_id;
   }
-  if (tag === "CarExchange") {
-    draft.exchangeCarId = (payment.method as Extract<PaymentMethod, { CarExchange: { car_id: number } }>).CarExchange.car_id;
+  if ("CarExchange" in method) {
+    draft.exchangeCarId = method.CarExchange.car_id;
   }
   return draft;
 }

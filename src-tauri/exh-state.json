@@ -1,0 +1,14 @@
+{
+  "people": [],
+  "cars": [],
+  "payments": [],
+  "contracts": [],
+  "operating_expenses": [
+    {
+      "id": 1,
+      "date": "2026-12-09",
+      "description": "خرید روغن",
+      "price": 50000000
+    }
+  ]
+}

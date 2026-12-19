@@ -29,4 +29,5 @@ export const queryKeys = {
   car: (id: number) => ["car", id] as const,
   payments: ["payments"] as const,
   paymentDetail: (id: number) => ["payment-detail", id] as const,
+  operatingExpenses: ["operating-expenses"] as const,
 };

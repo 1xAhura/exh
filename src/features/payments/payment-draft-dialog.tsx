@@ -5,17 +5,19 @@ import { JalaliDatePicker } from "@/components/ui/date-picker";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { RialInput } from "@/components/ui/rial-input";
-import { methodIcon, METHOD_LABELS } from "@/components/common/domain-badges";
+import { methodIcon, METHOD_LABELS, BANK_TRANSFER_TYPE_LABELS } from "@/components/common/domain-badges";
 import { formatRial, toPersianDigits } from "@/utils/format";
 import { cn } from "@/utils/cn";
 import { useKnownCars } from "@/hooks/use-cars";
 import { validatePaymentDraft, newPaymentDraft, type PaymentDraft } from "./payment-draft";
-import type { StagedMethodTag } from "@/types/domain";
+import type { BankTransferTag, PaymentStatus, StagedMethodTag } from "@/types/domain";
 
-const METHODS: ReadonlyArray<StagedMethodTag> = ["Cash", "BankTransfer", "Check", "CarExchange"];
+const METHODS: ReadonlyArray<StagedMethodTag> = ["BankTransfer", "Check", "CarExchange"];
 
-const STATUS_OPTIONS: ReadonlyArray<{ value: PaymentDraft["status"]; label: string }> = [
-  { value: "Pending", label: "در انتظار (هنوز وصول نشده)" },
+const BANK_TYPES: ReadonlyArray<BankTransferTag> = ["CardToCard", "IbanToIban"];
+
+const STATUS_OPTIONS: ReadonlyArray<{ value: PaymentStatus; label: string }> = [
+  { value: "Pending", label: "در انتظار وصول" },
   { value: "Completed", label: "وصول‌شده" },
   { value: "Cancelled", label: "لغو‌شده" },
 ];
@@ -23,6 +25,8 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: PaymentDraft["status"]; label: stri
 /**
  * Focused dialog that edits a single payment draft. Used by the payments
  * page (create) and the contract wizard (add/edit staged payments).
+ * The status field appears for checks only — other methods have no status
+ * in the backend.
  */
 export function PaymentDraftDialog({
   open,
@@ -67,13 +71,15 @@ export function PaymentDraftDialog({
   }
 
   const err = (key: keyof PaymentDraft) => errors[key];
+  const sourceLabel = draft.bankType === "IbanToIban" ? "شبا مبدأ" : "شماره کارت مبدأ";
+  const destLabel = draft.bankType === "IbanToIban" ? "شبا مقصد" : "شماره کارت مقصد";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={title} description="مبلغ هر پرداخت مستقل ثبت می‌شود و جمع آن‌ها در قرارداد لحاظ می‌گردد." size="md">
         <div className="space-y-4">
           <Field label="روش پرداخت" required error={undefined}>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               {METHODS.map((tag) => {
                 const Icon = methodIcon(tag);
                 const active = draft.methodTag === tag;
@@ -81,12 +87,7 @@ export function PaymentDraftDialog({
                   <button
                     key={tag}
                     type="button"
-                    onClick={() =>
-                      patch({
-                        methodTag: tag,
-                        status: tag === "Cash" ? "Completed" : "Pending",
-                      })
-                    }
+                    onClick={() => patch({ methodTag: tag })}
                     className={cn(
                       "flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-xs font-medium transition-colors",
                       active
@@ -102,7 +103,9 @@ export function PaymentDraftDialog({
             </div>
           </Field>
 
-          <div className="grid grid-cols-2 gap-3">
+          {/* Same group-box treatment as the method sections below, so the
+              amount reads as part of one unified form. */}
+          <div className="rounded-xl border border-line bg-surface-2/50 p-3.5">
             <Field label="مبلغ" required error={err("amount")} hint={draft.amount ? formatRial(Number(draft.amount)) : "به ریال"}>
               <RialInput
                 value={draft.amount}
@@ -111,24 +114,40 @@ export function PaymentDraftDialog({
                 placeholder="۰"
               />
             </Field>
-            <Field label="تاریخ وصول (اختیاری)" error={err("paidAt")} hint="زمانی که مبلغ واقعاً پرداخت شده است">
-              <JalaliDatePicker value={draft.paidAt} onChange={(iso) => patch({ paidAt: iso })} />
-            </Field>
           </div>
 
           {draft.methodTag === "BankTransfer" && (
             <div className="space-y-3 rounded-xl border border-line bg-surface-2/50 p-3.5">
+              <Field label="نوع انتقال" required>
+                <div className="grid grid-cols-2 gap-2">
+                  {BANK_TYPES.map((type) => (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => patch({ bankType: type })}
+                      className={cn(
+                        "rounded-lg border px-3 py-2 text-[13px] font-medium transition-colors",
+                        draft.bankType === type
+                          ? "border-brand bg-brand-soft text-brand-on-soft"
+                          : "border-line text-ink-2 hover:border-ink-3/50",
+                      )}
+                    >
+                      {BANK_TRANSFER_TYPE_LABELS[type]}
+                    </button>
+                  ))}
+                </div>
+              </Field>
               <div className="grid grid-cols-2 gap-3">
-                <Field label="شبا مبدأ" required error={err("sourceIban")}>
-                  <Input dir="ltr" className="text-end text-[13px]" placeholder="IR..." value={draft.sourceIban} onChange={(e) => patch({ sourceIban: e.target.value })} invalid={!!err("sourceIban")} />
+                <Field label={sourceLabel} required error={err("sourceAccount")}>
+                  <Input dir="ltr" className="text-end text-[13px]" placeholder={draft.bankType === "IbanToIban" ? "IR..." : "مثلاً ۶۰۳۷۹۹۱۰..."} value={draft.sourceAccount} onChange={(e) => patch({ sourceAccount: e.target.value })} invalid={!!err("sourceAccount")} />
                 </Field>
                 <Field label="نام صاحب حساب مبدأ" required error={err("sourceHolder")}>
                   <Input value={draft.sourceHolder} onChange={(e) => patch({ sourceHolder: e.target.value })} invalid={!!err("sourceHolder")} />
                 </Field>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <Field label="شبا مقصد" required error={err("destIban")}>
-                  <Input dir="ltr" className="text-end text-[13px]" placeholder="IR..." value={draft.destIban} onChange={(e) => patch({ destIban: e.target.value })} invalid={!!err("destIban")} />
+                <Field label={destLabel} required error={err("destAccount")}>
+                  <Input dir="ltr" className="text-end text-[13px]" placeholder={draft.bankType === "IbanToIban" ? "IR..." : "مثلاً ۶۰۳۷۹۹۱۰..."} value={draft.destAccount} onChange={(e) => patch({ destAccount: e.target.value })} invalid={!!err("destAccount")} />
                 </Field>
                 <Field label="نام صاحب حساب مقصد" required error={err("destHolder")}>
                   <Input value={draft.destHolder} onChange={(e) => patch({ destHolder: e.target.value })} invalid={!!err("destHolder")} />
@@ -152,6 +171,30 @@ export function PaymentDraftDialog({
               </div>
               <Field label="تاریخ سررسید" required error={err("dueDate")}>
                 <JalaliDatePicker value={draft.dueDate} onChange={(iso) => patch({ dueDate: iso })} />
+              </Field>
+              <Field label="وضعیت چک" required>
+                <div className="grid gap-1.5">
+                  {STATUS_OPTIONS.map((option) => (
+                    <label
+                      key={option.value}
+                      className={cn(
+                        "flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[13px] transition-colors",
+                        draft.status === option.value
+                          ? "border-brand bg-brand-soft text-brand-on-soft"
+                          : "border-line text-ink-2 hover:border-ink-3/50",
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="payment-status"
+                        className="accent-brand"
+                        checked={draft.status === option.value}
+                        onChange={() => patch({ status: option.value })}
+                      />
+                      {option.label}
+                    </label>
+                  ))}
+                </div>
               </Field>
             </div>
           )}
@@ -191,31 +234,6 @@ export function PaymentDraftDialog({
               )}
             </div>
           )}
-
-          <Field label="وضعیت این پرداخت" required>
-            <div className="grid gap-1.5">
-              {STATUS_OPTIONS.map((option) => (
-                <label
-                  key={option.value}
-                  className={cn(
-                    "flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[13px] transition-colors",
-                    draft.status === option.value
-                      ? "border-brand bg-brand-soft text-brand-on-soft"
-                      : "border-line text-ink-2 hover:border-ink-3/50",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="payment-status"
-                    className="accent-brand"
-                    checked={draft.status === option.value}
-                    onChange={() => patch({ status: option.value })}
-                  />
-                  {option.label}
-                </label>
-              ))}
-            </div>
-          </Field>
 
           <div className="flex items-center justify-end gap-2 pt-1">
             <Button variant="secondary" onClick={() => onOpenChange(false)}>

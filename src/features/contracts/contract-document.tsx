@@ -9,11 +9,11 @@
  */
 
 import { useMemo } from "react";
-import { CONTRACT_TYPE_LABELS, METHOD_LABELS, methodTag, PaymentStatusBadge } from "@/components/common/domain-badges";
+import { CONTRACT_TYPE_LABELS, METHOD_LABELS, methodTag, PaymentStateBadge } from "@/components/common/domain-badges";
 import { PlateText } from "@/components/common/license-plate";
 import { Identifier, MoneyText } from "@/components/common/value-text";
 import { formatDateLong, formatRial, formatTime, groupDigits, toPersianDigits } from "@/utils/format";
-import { useSessionStore } from "@/stores/session-store";
+import { usePayments } from "@/hooks/use-payments";
 import { computeTotals } from "./contract-financials";
 import type { Car, Contract, Person } from "@/types/domain";
 
@@ -34,13 +34,17 @@ function DocRow({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 export function ContractDocument({ contract, seller, buyer, car }: ContractDocumentProps) {
-  const storePayments = useSessionStore((s) => s.payments);
+  // The full payments list (list_payments) — payments connected to this
+  // contract are looked up here so the document renders every payment the
+  // backend knows, not only the ones created in the current session.
+  const { data: allPayments } = usePayments();
   const payments = useMemo(() => {
-    const list = contract.payments
-      .map((id) => storePayments[id])
+    if (!allPayments) return [];
+    const byId = new Map(allPayments.map((p) => [p.id, p]));
+    return contract.payments
+      .map((id) => byId.get(id))
       .filter((p): p is NonNullable<typeof p> => Boolean(p));
-    return list;
-  }, [contract.payments, storePayments]);
+  }, [contract.payments, allPayments]);
   const unknownPaymentIds = contract.payments.filter((id) => !payments.some((p) => p.id === id));
   const totals = computeTotals(contract.price, payments);
 
@@ -143,7 +147,7 @@ export function ContractDocument({ contract, seller, buyer, car }: ContractDocum
                   <span className="ms-1 text-xs text-ink-3">(شناسه: <Identifier value={payment.id} />)</span>
                 </td>
                 <td className="px-3 py-1.5"><MoneyText amount={payment.amount} /></td>
-                <td className="px-3 py-1.5"><PaymentStatusBadge status={payment.status} /></td>
+                <td className="px-3 py-1.5"><PaymentStateBadge payment={payment} /></td>
               </tr>
             ))}
             {unknownPaymentIds.map((id) => (

@@ -10,6 +10,7 @@
  */
 
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { logCommandError } from "@/lib/logger";
 
 export class BackendError extends Error {
   /** Raw backend message, kept for developer diagnostics only. */
@@ -31,6 +32,9 @@ export async function invoke<T>(command: string, args?: CommandArgs): Promise<T>
   try {
     return await tauriInvoke<T>(command, args ?? {});
   } catch (raw) {
+    // Log every failure with full context: backend Err() strings, unknown
+    // commands and response-shape drift after lib.rs changes all land here.
+    logCommandError(command, args, raw, raw instanceof Error ? raw.stack : undefined);
     throw toBackendError(raw);
   }
 }
@@ -59,6 +63,8 @@ function describeRawMessage(raw: string): string {
     [/car #(\d+) not found/, "خودرویی با شناسه «$1» یافت نشد"],
     [/contract #(\d+) not found/, "قراردادی با شناسه «$1» یافت نشد"],
     [/payment #(\d+) not found/, "پرداختی با شناسه «$1» یافت نشد"],
+    [/operating expense #(\d+) not found/, "هزینه‌ای با شناسه «$1» یافت نشد"],
+    [/payment #(\d+) is not a check/, "پرداخت با شناسه «$1» یک چک نیست و وضعیت ندارد"],
     [/Failed to (fetch|serialize|deserialize)/, "خطا در تبادل داده با هسته برنامه"],
   ];
   for (const [re, message] of patterns) {

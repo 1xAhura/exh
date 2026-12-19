@@ -7,7 +7,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createPayment,
-  updatePaymentStatus,
+  updateCheckStatus,
   deletePayment,
   getPaymentDetail,
   listPayments,
@@ -60,16 +60,21 @@ export function useCreatePayment(onCreated?: (paymentId: number) => void) {
   });
 }
 
-export function useUpdatePaymentStatus() {
+/**
+ * Settles or cancels a CHECK payment (update_check_status). Only checks
+ * carry a status in the backend — the callers show these actions for
+ * checks only.
+ */
+export function useUpdateCheckStatus() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, status }: { id: number; status: PaymentStatus }) =>
-      updatePaymentStatus(id, status),
+      updateCheckStatus(id, status),
     onSuccess: (_data, { id, status }) => {
       qc.invalidateQueries({ queryKey: queryKeys.payments });
       qc.invalidateQueries({ queryKey: queryKeys.paymentDetail(id) });
       toastSuccess(
-        "وضعیت پرداخت به‌روزرسانی شد",
+        "وضعیت چک به‌روزرسانی شد",
         `شناسه پرداخت: ${id} — ${status === "Completed" ? "وصول‌شده" : status === "Cancelled" ? "لغو‌شده" : "در انتظار"}`,
       );
     },

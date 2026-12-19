@@ -2,7 +2,7 @@ import { ArrowRight, FileText, Info, Printer, RefreshCw, Trash2, TrendingUp } fr
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
-import { ContractStatusBadge, CONTRACT_TYPE_LABELS, PaymentMethodBadge, PaymentStatusBadge } from "@/components/common/domain-badges";
+import { ContractStatusBadge, CONTRACT_TYPE_LABELS, PaymentMethodBadge, PaymentStateBadge } from "@/components/common/domain-badges";
 import { CarSummaryCard, PersonSummaryCard } from "@/components/common/summary-cards";
 import { BackendDate, Identifier, MoneyText } from "@/components/common/value-text";
 import { Button } from "@/components/ui/button";
@@ -349,7 +349,7 @@ function PaymentRow({ id }: { id: number }) {
       <TD><Identifier value={payment.id} /></TD>
       <TD><PaymentMethodBadge method={payment.method} /></TD>
       <TD><MoneyText amount={payment.amount} /></TD>
-      <TD><PaymentStatusBadge status={payment.status} /></TD>
+      <TD><PaymentStateBadge payment={payment} /></TD>
       <TD><BackendDate iso={payment.paid_at} /></TD>
     </TR>
   );

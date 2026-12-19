@@ -6,8 +6,9 @@
  *   (no `#[serde(rename_all)]` is used on the backend).
  * - `NaiveDate` serializes as "YYYY-MM-DD" and `NaiveTime` as "HH:MM:SS".
  * - Rust enums serialize externally tagged: unit variants become plain
- *   strings ("Cash", "Pending", "Purchase", ...) and data-carrying variants
- *   become objects like { BankTransfer: {...} } or { CarExchange: { car_id } }.
+ *   strings ("Pending", "Purchase", ...) and data-carrying variants become
+ *   nested objects like { BankTransfer: { CardToCard: {...} } },
+ *   { Check: {...} } or { CarExchange: { car_id } }.
  * - Tauri command arguments are addressed with camelCase keys on the JS side
  *   (e.g. `payment_id` -> `paymentId`).
  */
@@ -48,47 +49,70 @@ export interface Car {
 /** Exact mirror of the Rust `CreateCar` struct. */
 export type CreateCar = Omit<Car, "id">;
 
-/** Exact mirror of the Rust `BankTransfer` struct (payload of a transfer payment). */
-export interface BankTransfer {
-  id: number;
-  source_iban: string;
-  source_account_holder_name: string;
-  destination_iban: string;
-  destination_account_holder_name: string;
+/** Exact mirror of the Rust `IbanToIban` struct (bank transfer via IBAN). */
+export interface IbanToIban {
+  source_iban: string | null;
+  source_account_holder_name: string | null;
+  destination_iban: string | null;
+  destination_account_holder_name: string | null;
   amount: number;
   date: ISODate;
 }
 
-/** Exact mirror of the Rust `InstallmentCheck` struct (payload of a check payment). */
+/** Exact mirror of the Rust `CardToCard` struct (bank transfer via card). */
+export interface CardToCard {
+  source_card_number: string | null;
+  source_account_holder_name: string | null;
+  destination_card_number: string | null;
+  destination_account_holder_name: string | null;
+  amount: number;
+  date: ISODate;
+}
+
+/** Exact mirror of the Rust `BankTransfer` enum (externally tagged). */
+export type BankTransfer = { IbanToIban: IbanToIban } | { CardToCard: CardToCard };
+
+/** Exact mirror of the Rust `InstallmentCheck` struct (payload of a check). */
 export interface InstallmentCheck {
-  id: number;
   amount: number;
   payable_to: string;
   national_id: string;
   due_date: ISODate;
+  status: PaymentStatus;
 }
 
-/** Exact mirror of the Rust `PaymentMethod` enum (externally tagged). */
+/** Exact mirror of the Rust `PaymentMethod` enum (externally tagged).
+ *  The old "Cash" variant no longer exists; plain money movement is a
+ *  BankTransfer (IbanToIban / CardToCard), labelled «نقدی» in the UI. */
 export type PaymentMethod =
-  | "Cash"
   | { BankTransfer: BankTransfer }
   | { Check: InstallmentCheck }
   | { CarExchange: { car_id: number } };
 
-/** Exact mirror of the Rust `PaymentStatus` enum. */
+/** Exact mirror of the Rust `PaymentStatus` enum — carried only by checks. */
 export type PaymentStatus = "Pending" | "Completed" | "Cancelled";
 
-/** Exact mirror of the Rust `Payment` struct. */
+/** Exact mirror of the Rust `Payment` struct (no status: statuses live on checks). */
 export interface Payment {
   id: number;
   amount: number;
   method: PaymentMethod;
   paid_at: ISODate | null;
-  status: PaymentStatus;
 }
 
 /** Exact mirror of the Rust `CreatePayment` struct. */
 export type CreatePayment = Omit<Payment, "id">;
+
+/** Exact mirror of the Rust `OperatingExpense` struct (list_operating_expenses). */
+export interface OperatingExpense {
+  id: number;
+  date: ISODate | null;
+  description: string | null;
+  price: number;
+}
+
+/** Exact mirror of the Rust `CreateOperatingExpense` struct. */
+export type CreateOperatingExpense = Omit<OperatingExpense, "id">;
 
 /** Exact mirror of the Rust `ContractType` enum. */
 export type ContractType = "Purchase" | "Sale";
@@ -151,7 +175,6 @@ export interface PaymentDetail {
   amount: number;
   method: PaymentMethod;
   paid_at: ISODate | null;
-  status: PaymentStatus;
   /** Contract that references this payment, or null when unattached. */
   contract_summary: ContractSummary | null;
 }
@@ -175,11 +198,15 @@ export interface ProfitReport {
 
 /** Exact mirror of the Rust `DealershipProfitSummary` struct. */
 export interface DealershipProfitSummary {
-  contracts_with_profit: number;
-  contracts_missing_purchase_price: number;
-  total_profit: number;
+  total_contract_profit: number;
   total_commission: number;
+  total_operating_expenses: number;
+  /** total_contract_profit − total_operating_expenses (backend-computed). */
+  total_profit: number;
 }
 
 /** Discriminator tag stored next to a payment staged inside the new-contract wizard. */
-export type StagedMethodTag = "Cash" | "BankTransfer" | "Check" | "CarExchange";
+export type StagedMethodTag = "BankTransfer" | "Check" | "CarExchange";
+
+/** Which bank-transfer sub-type a draft (or record) uses. */
+export type BankTransferTag = "IbanToIban" | "CardToCard";

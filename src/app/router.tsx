@@ -5,6 +5,7 @@ import { ContractsPage } from "@/features/contracts/contracts-page";
 import { NewContractPage } from "@/features/contracts/new-contract-page";
 import { ContractDetailPage } from "@/features/contracts/contract-detail-page";
 import { PaymentsPage } from "@/features/payments/payments-page";
+import { OperatingExpensesPage } from "@/features/operating-expenses/operating-expenses-page";
 import { PeoplePage } from "@/features/people/people-page";
 import { VehiclesPage } from "@/features/vehicles/vehicles-page";
 import { NotFoundPage } from "@/app/not-found-page";
@@ -23,6 +24,7 @@ export function AppRouter() {
           <Route path="contracts/new" element={<NewContractPage />} />
           <Route path="contracts/:id" element={<ContractDetailPage />} />
           <Route path="payments" element={<PaymentsPage />} />
+          <Route path="expenses" element={<OperatingExpensesPage />} />
           <Route path="people" element={<PeoplePage />} />
           <Route path="vehicles" element={<VehiclesPage />} />
           <Route path="*" element={<NotFoundPage />} />
