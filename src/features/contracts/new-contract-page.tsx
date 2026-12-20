@@ -44,8 +44,10 @@ interface StagedPayment {
  * contract references their ids (create_contract). If a payment was already
  * created in a failed attempt, its id is reused so retries never duplicate.
  * Right after create_contract, the traded car is classified (Owned vs
- * Consigned per the ownership toggle) and marked Sold, and every CarExchange
- * trade-in is classified Owned — via the dedicated car update commands.
+ * Consigned per the ownership toggle) and marked Sold, and each CarExchange
+ * trade-in follows the same classification — unless it is already a
+ * dealership-owned asset, in which case it is only marked Sold (never
+ * re-classified or duplicated) — via the dedicated car update commands.
  */
 export function NewContractPage() {
   const navigate = useNavigate();
@@ -86,7 +88,7 @@ export function NewContractPage() {
 
   /** Backend directories for the pickers (list_people / list_cars). */
   usePeople();
-  useCars();
+  const { data: carSummaries } = useCars();
   /** Contract summaries — their ids give the id the next contract will get
    * (backend create_contract uses max(id) + 1), which is also the id of the
    * Documents payload, since update_documents addresses contracts by it. */
@@ -103,7 +105,8 @@ export function NewContractPage() {
   const { data: carRecord } = useCar(carId && carId > 0 ? carId : null);
   /** Contract-time classification of the traded vehicle: checked → Owned
    * (dealership asset), unchecked → Consigned. Trade-in vehicles received as
-   * payment always become Owned regardless of this toggle. */
+   * payment follow the same classification, except vehicles that are already
+   * dealership-owned assets — those are only marked Sold, never re-added. */
   const [carOwned, setCarOwned] = useState(true);
   // Prefill from the selected car's stored classification; re-sync on change.
   useEffect(() => {
@@ -236,14 +239,28 @@ export function NewContractPage() {
           carOwnership: carOwned ? "Owned" : "Consigned",
         });
         await updateCarStatusM.mutateAsync({ id: carId as number, inventoryStatus: "Sold" });
-        // Trade-ins: a vehicle received as payment (CarExchange) becomes a
-        // dealership asset regardless of the classification above.
+        // Trade-ins: a vehicle received as payment (CarExchange) follows the
+        // classification of the vehicle being sold. A trade-in that is
+        // already a dealership-owned asset is never re-classified (no
+        // duplicate asset) — it is only marked Sold instead.
+        const ownedIds = new Set(
+          (carSummaries ?? []).filter((c) => c.ownership === "Owned").map((c) => c.id),
+        );
         for (const item of staged) {
           if (item.draft.methodTag === "CarExchange" && item.draft.exchangeCarId !== null) {
-            await updateCarOwnershipM.mutateAsync({
-              id: item.draft.exchangeCarId,
-              carOwnership: "Owned",
-            });
+            if (ownedIds.has(item.draft.exchangeCarId)) {
+              // Already part of the dealership's assets — update the existing
+              // record's inventory status rather than re-adding it.
+              await updateCarStatusM.mutateAsync({
+                id: item.draft.exchangeCarId,
+                inventoryStatus: "Sold",
+              });
+            } else {
+              await updateCarOwnershipM.mutateAsync({
+                id: item.draft.exchangeCarId,
+                carOwnership: carOwned ? "Owned" : "Consigned",
+              });
+            }
           }
         }
       } catch {
@@ -387,9 +404,7 @@ export function NewContractPage() {
               <CardHeader><CardTitle>مالکیت خودرو</CardTitle></CardHeader>
               <CardBody>
                 <p className="mb-2.5 text-xs leading-5 text-ink-3">
-                  اگر خودرو متعلق به نمایشگاه است، آن را «دارایی» نشان دهید؛ خودروی امانی برای فروش موجود است اما دارایی
-                  نمایشگاه به شمار نمی‌آید. خودرویی که به‌جای بخشی از مبلغ معامله دریافت می‌شود (معاوضه) همیشه دارایی
-                  نمایشگاه ثبت می‌شود.
+                  اگر خودرو متعلق به نمایشگاه است، آن را به‌عنوان دارایی نمایشگاه ثبت کنید. خودروهای امانی صرفاً برای فروش در نمایشگاه قرار دارند و جزو دارایی‌های آن محسوب نمی‌شوند.
                 </p>
                 <label
                   className={cn(
@@ -403,7 +418,7 @@ export function NewContractPage() {
                     checked={carOwned}
                     onChange={() => setCarOwned((v) => !v)}
                   />
-                  این خودرو دارایی متعلق به نمایشگاه است
+                  این خودرو متعلق به نمایشگاه است
                 </label>
               </CardBody>
             </Card>

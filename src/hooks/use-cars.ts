@@ -149,8 +149,8 @@ export function useUpdateCarOwnership() {
 
 /**
  * Inventory-status-only update (update_car_inventory_status). Contract
- * creation marks the sold car this way; the detail dialog allows manual
- * corrections.
+ * creation marks the sold car this way — and any dealership-owned vehicle
+ * consumed as trade-in payment; the detail dialog allows manual corrections.
  */
 export function useUpdateCarInventoryStatus() {
   const qc = useQueryClient();
