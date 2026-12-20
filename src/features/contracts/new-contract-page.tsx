@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, CheckCircle2, CircleDashed, Link2, Plus, Trash2, Pencil } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { DOCUMENT_ITEM_LABELS, DOCUMENT_ITEM_ORDER, methodIcon, METHOD_LABELS, BANK_TRANSFER_TYPE_LABELS, PaymentStateBadge } from "@/components/common/domain-badges";
 import { CarSummaryCard, PersonSummaryCard } from "@/components/common/summary-cards";
@@ -104,14 +104,12 @@ export function NewContractPage() {
   const { data: sellerRecord } = usePerson(sellerId && sellerId > 0 ? sellerId : null);
   const { data: carRecord } = useCar(carId && carId > 0 ? carId : null);
   /** Contract-time classification of the traded vehicle: checked → Owned
-   * (dealership asset), unchecked → Consigned. Trade-in vehicles received as
-   * payment follow the same classification, except vehicles that are already
-   * dealership-owned assets — those are only marked Sold, never re-added. */
-  const [carOwned, setCarOwned] = useState(true);
-  // Prefill from the selected car's stored classification; re-sync on change.
-  useEffect(() => {
-    if (carRecord) setCarOwned(carRecord.ownership === "Owned");
-  }, [carRecord?.id, carRecord?.ownership]);
+   * (dealership asset), unchecked → Consigned. Defaults to unchecked — the
+   * user checks it explicitly for a dealership-owned vehicle. Trade-in
+   * vehicles received as payment follow the same classification, except
+   * vehicles that are already dealership-owned assets — those are only
+   * marked Sold, never re-added. */
+  const [carOwned, setCarOwned] = useState(false);
 
   const buyer = buyerId && buyerId > 0 ? buyerRecord : undefined;
   const seller = sellerId && sellerId > 0 ? sellerRecord : undefined;
