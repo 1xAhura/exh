@@ -154,6 +154,12 @@ pub struct Contract {
     pub delivery_time: Option<NaiveTime>,
     pub withdrawal_penalty: Option<u64>,
     pub document_transfer_deadline_days: Option<u32>,
+    pub documents: Documents,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct Documents {
+    pub id: u32,
     pub documents: bool,
     pub green_card: bool,
     pub company_document: bool,
@@ -212,12 +218,7 @@ pub struct CreateContract {
     pub delivery_time: Option<NaiveTime>,
     pub withdrawal_penalty: Option<u64>,
     pub document_transfer_deadline_days: Option<u32>,
-    pub documents: bool,
-    pub green_card: bool,
-    pub company_document: bool,
-    pub vehicle_card: bool,
-    pub fuel_card: bool,
-    pub spare_key: bool,
+    pub documents: Documents,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Copy, Clone)]
@@ -432,11 +433,6 @@ impl AppState {
             withdrawal_penalty: new_contract.withdrawal_penalty,
             document_transfer_deadline_days: new_contract.document_transfer_deadline_days,
             documents: new_contract.documents,
-            green_card: new_contract.green_card,
-            company_document: new_contract.company_document,
-            vehicle_card: new_contract.vehicle_card,
-            fuel_card: new_contract.fuel_card,
-            spare_key: new_contract.spare_key,
         });
 
         Ok(next_id)
