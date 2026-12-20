@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRight, CheckCircle2, CircleDashed, Link2, Plus, Trash2, Pencil } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CONTRACT_TYPE_LABELS, methodIcon, METHOD_LABELS, BANK_TRANSFER_TYPE_LABELS, PaymentStateBadge } from "@/components/common/domain-badges";
+import { DOCUMENT_ITEM_LABELS, DOCUMENT_ITEM_ORDER, methodIcon, METHOD_LABELS, BANK_TRANSFER_TYPE_LABELS, PaymentStateBadge } from "@/components/common/domain-badges";
 import { CarSummaryCard, PersonSummaryCard } from "@/components/common/summary-cards";
 import { Identifier, MoneyText } from "@/components/common/value-text";
 import { JalaliDatePicker, TimeInput } from "@/components/ui/date-picker";
@@ -19,7 +19,7 @@ import { draftMethod, draftPaidAt, fromPayment, toCreatePayment, type PaymentDra
 import { createPayment, getPaymentDetail } from "@/services/tauri/payments.service";
 import { useCar, useCars } from "@/hooks/use-cars";
 import { usePeople, usePerson } from "@/hooks/use-people";
-import { useCreateContract } from "@/hooks/use-contracts";
+import { useContracts, useCreateContract } from "@/hooks/use-contracts";
 import { usePayments } from "@/hooks/use-payments";
 import { useSessionStore } from "@/stores/session-store";
 import { toastError, toastSuccess } from "@/stores/toast-store";
@@ -28,7 +28,7 @@ import { normalizeDecimal } from "@/utils/validation";
 import { paymentState } from "@/utils/payment-state";
 import { sumAmounts } from "@/utils/integer";
 import { cn } from "@/utils/cn";
-import type { ContractStatus, ContractType, CreateContract, Payment, StagedMethodTag } from "@/types/domain";
+import type { ContractStatus, CreateContract, DocumentItems, Payment, StagedMethodTag } from "@/types/domain";
 
 const STEPS = ["طرفین قرارداد", "خودرو و زمان", "مالی و پرداخت‌ها", "بازبینی و ثبت"] as const;
 
@@ -53,7 +53,15 @@ export function NewContractPage() {
   const [buyerId, setBuyerId] = useState<number | null>(null);
   const [sellerId, setSellerId] = useState<number | null>(null);
   const [carId, setCarId] = useState<number | null>(null);
-  const [contractType, setContractType] = useState<ContractType>("Purchase");
+  /** Six handover items (Rust Documents flags) selected for delivery; all false until picked. */
+  const [handover, setHandover] = useState<DocumentItems>({
+    documents: false,
+    green_card: false,
+    company_document: false,
+    vehicle_card: false,
+    fuel_card: false,
+    spare_key: false,
+  });
   const [date, setDate] = useState<string | null>(null);
   const [deliveryDate, setDeliveryDate] = useState<string | null>(null);
   const [deliveryTime, setDeliveryTime] = useState<string | null>(null);
@@ -72,6 +80,14 @@ export function NewContractPage() {
   /** Backend directories for the pickers (list_people / list_cars). */
   usePeople();
   useCars();
+  /** Contract summaries — their ids give the id the next contract will get
+   * (backend create_contract uses max(id) + 1), which is also the id of the
+   * Documents payload, since update_documents addresses contracts by it. */
+  const { data: contractSummaries } = useContracts();
+  const nextContractId = useMemo(
+    () => (contractSummaries ?? []).reduce((max, c) => Math.max(max, c.id), 0) + 1,
+    [contractSummaries],
+  );
   /** Payments available for attaching (list_payments). */
   const { data: allPayments, isPending: paymentsPending } = usePayments();
   /** Full records for the review step, fetched fresh by id (get_person/get_car). */
@@ -175,12 +191,13 @@ export function NewContractPage() {
         paymentIds.push(id);
       }
 
-      // 2) Create the contract referencing those payment ids.
+      // 2) Create the contract referencing those payment ids. The handover
+      //    documents travel with the contract; their id mirrors the contract
+      //    id so update_documents can address them later.
       const payload: CreateContract = {
         buyer_id: buyerId as number,
         seller_id: sellerId as number,
         car_id: carId as number,
-        contract_type: contractType,
         date: date as string,
         price: Number(price),
         commission_percent:
@@ -191,6 +208,7 @@ export function NewContractPage() {
         delivery_time: deliveryTime,
         withdrawal_penalty: withdrawalPenalty === "" ? null : Number(withdrawalPenalty),
         document_transfer_deadline_days: deadlineDays === "" ? null : Number(deadlineDays),
+        documents: { id: nextContractId, ...handover },
       };
       createContract.mutate(payload);
     } catch (error) {
@@ -225,8 +243,14 @@ export function NewContractPage() {
     return Math.floor((priceValue * bps + 5_000) / 10_000);
   }, [price, commission]);
 
+  /** Persian labels of the selected handover items, in display order. */
+  const selectedHandoverLabels = DOCUMENT_ITEM_ORDER.filter((key) => handover[key]).map(
+    (key) => DOCUMENT_ITEM_LABELS[key],
+  );
+
   /** Payments awaiting collection, not staged yet — attach candidates from list_payments. */
-  const attachable = useMemo(() => {    if (!allPayments) return [];
+  const attachable = useMemo(() => {
+    if (!allPayments) return [];
     const stagedIds = new Set(staged.map((s) => s.backendId).filter((x): x is number => x !== undefined));
     return allPayments
       .filter((p) => paymentState(p) === "pending" && !stagedIds.has(p.id))
@@ -319,23 +343,32 @@ export function NewContractPage() {
             onSelect={(id) => { setCarId(id); setStepError(null); }}
           />
             <Card>
-              <CardHeader><CardTitle>نوع قرارداد</CardTitle></CardHeader>
-              <CardBody className="grid grid-cols-2 gap-2">
-                {(["Purchase", "Sale"] as const).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => setContractType(t)}
-                    className={cn(
-                      "rounded-lg border px-3 py-2.5 text-[13px] font-medium transition-colors",
-                      contractType === t
-                        ? "border-brand bg-brand-soft text-brand-on-soft"
-                        : "border-line text-ink-2 hover:border-ink-3/50",
-                    )}
-                  >
-                    {CONTRACT_TYPE_LABELS[t]}
-                  </button>
-                ))}
+              <CardHeader><CardTitle>اقلام تحویلی</CardTitle></CardHeader>
+              <CardBody>
+                <p className="mb-2.5 text-xs leading-5 text-ink-3">
+                  مواردی که فروشنده هنگام معامله به خریدار می‌سپارد را انتخاب کنید؛ وضعیت هر قلم بعداً از صفحه قرارداد قابل تغییر است.
+                </p>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                  {DOCUMENT_ITEM_ORDER.map((key) => (
+                    <label
+                      key={key}
+                      className={cn(
+                        "flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[13px] font-medium transition-colors",
+                        handover[key]
+                          ? "border-brand bg-brand-soft text-brand-on-soft"
+                          : "border-line text-ink-2 hover:border-ink-3/50",
+                      )}
+                    >
+                      <input
+                        type="checkbox"
+                        className="accent-brand"
+                        checked={handover[key]}
+                        onChange={() => setHandover((prev) => ({ ...prev, [key]: !prev[key] }))}
+                      />
+                      {DOCUMENT_ITEM_LABELS[key]}
+                    </label>
+                  ))}
+                </div>
               </CardBody>
             </Card>
           </div>
@@ -567,7 +600,7 @@ export function NewContractPage() {
           <Card>
             <CardBody className="grid gap-3 text-[13px] sm:grid-cols-2">
               <Row label="تاریخ قرارداد" value={date ? toPersianDigits(date) : "—"} />
-              <Row label="نوع قرارداد" value={CONTRACT_TYPE_LABELS[contractType]} />
+              <Row label="اقلام تحویلی" value={selectedHandoverLabels.length > 0 ? selectedHandoverLabels.join("، ") : "هیچ‌کدام"} />
               <Row label="مبلغ کل" value={<MoneyText amount={totals.priceValue || null} className="font-medium text-ink" />} />
               <Row label="جمع پرداخت‌ها" value={formatRial(totals.committed)} />
               <Row label="مانده باقیمانده" value={formatRial(totals.remaining)} />

@@ -64,6 +64,11 @@ function MethodPayload({ payment }: { payment: Payment }) {
         <DetailRow label="کد ملی متعهد">
           <span className="dir-ltr"><Identifier value={c.national_id} /></span>
         </DetailRow>
+        {c.check_number !== null && (
+          <DetailRow label="شماره چک">
+            <span className="dir-ltr"><Identifier value={c.check_number} /></span>
+          </DetailRow>
+        )}
         <DetailRow label="تاریخ سررسید">{<BackendDate iso={c.due_date} />}</DetailRow>
         <DetailRow label="وضعیت چک">{<PaymentStatusBadge status={c.status} />}</DetailRow>
       </div>

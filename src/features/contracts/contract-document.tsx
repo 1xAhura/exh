@@ -9,10 +9,11 @@
  */
 
 import { useMemo } from "react";
-import { CONTRACT_TYPE_LABELS, METHOD_LABELS, methodTag, PaymentStateBadge } from "@/components/common/domain-badges";
+import { DOCUMENT_ITEM_LABELS, DOCUMENT_ITEM_ORDER, METHOD_LABELS, methodTag, PaymentStateBadge } from "@/components/common/domain-badges";
 import { PlateText } from "@/components/common/license-plate";
 import { Identifier, MoneyText } from "@/components/common/value-text";
 import { formatDateLong, formatRial, formatTime, groupDigits, toPersianDigits } from "@/utils/format";
+import { checkNumberOf } from "@/utils/payment-state";
 import { usePayments } from "@/hooks/use-payments";
 import { computeTotals } from "./contract-financials";
 import type { Car, Contract, Person } from "@/types/domain";
@@ -61,9 +62,9 @@ export function ContractDocument({ contract, seller, buyer, car }: ContractDocum
     <div className="contract-document space-y-5 text-ink" dir="rtl">
       <div className="text-center">
         <p className="text-xs text-ink-3">بسمه تعالی</p>
-        <h1 className="mt-2 text-base font-bold">قرارداد خرید و فروش خودرو</h1>
+        <h1 className="mt-2 text-base font-bold">قرارداد معامله خودرو</h1>
         <p className="mt-1 text-xs text-ink-3">
-          شماره قرارداد: <Identifier value={contract.id} /> — تاریخ: {formatDateLong(contract.date)} — نوع: {CONTRACT_TYPE_LABELS[contract.contract_type]}
+          شماره قرارداد: <Identifier value={contract.id} /> — تاریخ: {formatDateLong(contract.date)}
         </p>
       </div>
 
@@ -111,6 +112,32 @@ export function ContractDocument({ contract, seller, buyer, car }: ContractDocum
       </section>
 
       <section>
+        <h2 className="mb-1.5 border-b border-line pb-1 text-sm font-semibold">اقلام تحویلی</h2>
+        <table className="w-full border border-line text-[13px]">
+          <thead className="bg-surface-2 text-xs text-ink-3">
+            <tr>
+              <th className="border-b border-line px-3 py-1.5 text-start font-medium">قلم</th>
+              <th className="border-b border-line px-3 py-1.5 text-start font-medium">وضعیت تحویل</th>
+            </tr>
+          </thead>
+          <tbody>
+            {DOCUMENT_ITEM_ORDER.map((key) => (
+              <tr key={key} className="border-b border-line last:border-b-0">
+                <td className="px-3 py-1.5">{DOCUMENT_ITEM_LABELS[key]}</td>
+                <td className="px-3 py-1.5">
+                  {contract.documents[key] ? (
+                    <span className="font-medium">تحویل می‌شود</span>
+                  ) : (
+                    <span className="text-ink-3">تحویل نمی‌شود</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      <section>
         <h2 className="mb-1.5 border-b border-line pb-1 text-sm font-semibold">شرح معامله</h2>
         <p className="text-justify text-[13px] leading-7">
           این قرارداد میان فروشنده و خریدار فوق‌الذکر منعقد گردید. خریدار خودرو موضوع قرارداد را به‌صورت حضوری مشاهده و
@@ -139,17 +166,25 @@ export function ContractDocument({ contract, seller, buyer, car }: ContractDocum
                 </td>
               </tr>
             )}
-            {payments.map((payment, index) => (
-              <tr key={payment.id} className="border-b border-line last:border-b-0">
-                <td className="px-3 py-1.5">{toFa(index + 1)}</td>
-                <td className="px-3 py-1.5">
-                  {METHOD_LABELS[methodTag(payment.method)]}
-                  <span className="ms-1 text-xs text-ink-3">(شناسه: <Identifier value={payment.id} />)</span>
-                </td>
-                <td className="px-3 py-1.5"><MoneyText amount={payment.amount} /></td>
-                <td className="px-3 py-1.5"><PaymentStateBadge payment={payment} /></td>
-              </tr>
-            ))}
+            {payments.map((payment, index) => {
+              const checkNumber = checkNumberOf(payment.method);
+              return (
+                <tr key={payment.id} className="border-b border-line last:border-b-0">
+                  <td className="px-3 py-1.5">{toFa(index + 1)}</td>
+                  <td className="px-3 py-1.5">
+                    {METHOD_LABELS[methodTag(payment.method)]}
+                    {checkNumber !== null && (
+                      <span className="ms-1 text-xs text-ink-3">
+                        (شماره چک: <span className="dir-ltr">{checkNumber}</span>)
+                      </span>
+                    )}
+                    <span className="ms-1 text-xs text-ink-3">(شناسه: <Identifier value={payment.id} />)</span>
+                  </td>
+                  <td className="px-3 py-1.5"><MoneyText amount={payment.amount} /></td>
+                  <td className="px-3 py-1.5"><PaymentStateBadge payment={payment} /></td>
+                </tr>
+              );
+            })}
             {unknownPaymentIds.map((id) => (
               <tr key={id} className="border-b border-line last:border-b-0">
                 <td className="px-3 py-1.5 text-ink-3">—</td>

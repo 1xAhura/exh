@@ -14,8 +14,9 @@ import {
   getDealershipProfitSummary,
   listContracts,
   updateContractStatus,
+  updateDocuments,
 } from "@/services/tauri/contracts.service";
-import type { ContractStatus, CreateContract } from "@/types/domain";
+import type { ContractStatus, CreateContract, Documents } from "@/types/domain";
 import { queryKeys } from "@/lib/query-client";
 import { toastError, toastSuccess } from "@/stores/toast-store";
 
@@ -87,6 +88,25 @@ export function useUpdateContractStatus() {
     },
     onError: (error: Error) => {
       toastError("به‌روزرسانی وضعیت ناموفق بود", error.message);
+    },
+  });
+}
+
+/**
+ * Updates the handover documents of a contract (backend update_documents).
+ * The Documents id addresses the contract; on success the contract detail
+ * query is refetched so the page shows the stored state.
+ */
+export function useUpdateDocuments() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (newDocuments: Documents) => updateDocuments(newDocuments),
+    onSuccess: (_data, newDocuments) => {
+      qc.invalidateQueries({ queryKey: queryKeys.contract(newDocuments.id) });
+      toastSuccess("اقلام تحویلی به‌روزرسانی شد", `شناسه قرارداد: ${newDocuments.id}`);
+    },
+    onError: (error: Error) => {
+      toastError("به‌روزرسانی اقلام تحویلی ناموفق بود", error.message);
     },
   });
 }

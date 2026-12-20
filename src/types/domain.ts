@@ -6,7 +6,7 @@
  *   (no `#[serde(rename_all)]` is used on the backend).
  * - `NaiveDate` serializes as "YYYY-MM-DD" and `NaiveTime` as "HH:MM:SS".
  * - Rust enums serialize externally tagged: unit variants become plain
- *   strings ("Pending", "Purchase", ...) and data-carrying variants become
+ *   strings ("Pending", ...) and data-carrying variants become
  *   nested objects like { BankTransfer: { CardToCard: {...} } },
  *   { Check: {...} } or { CarExchange: { car_id } }.
  * - Tauri command arguments are addressed with camelCase keys on the JS side
@@ -72,21 +72,23 @@ export interface CardToCard {
 /** Exact mirror of the Rust `BankTransfer` enum (externally tagged). */
 export type BankTransfer = { IbanToIban: IbanToIban } | { CardToCard: CardToCard };
 
-/** Exact mirror of the Rust `InstallmentCheck` struct (payload of a check). */
-export interface InstallmentCheck {
+/** Exact mirror of the Rust `BankCheck` struct (payload of a check). */
+export interface BankCheck {
   amount: number;
   payable_to: string;
   national_id: string;
   due_date: ISODate;
   status: PaymentStatus;
+  /** Check number as written on the cheque; null when not recorded. */
+  check_number: string | null;
 }
 
 /** Exact mirror of the Rust `PaymentMethod` enum (externally tagged).
- *  The old "Cash" variant no longer exists; plain money movement is a
+ *  There is no "Cash" variant; plain money movement is a
  *  BankTransfer (IbanToIban / CardToCard), labelled «نقدی» in the UI. */
 export type PaymentMethod =
   | { BankTransfer: BankTransfer }
-  | { Check: InstallmentCheck }
+  | { Check: BankCheck }
   | { CarExchange: { car_id: number } };
 
 /** Exact mirror of the Rust `PaymentStatus` enum — carried only by checks. */
@@ -114,8 +116,24 @@ export interface OperatingExpense {
 /** Exact mirror of the Rust `CreateOperatingExpense` struct. */
 export type CreateOperatingExpense = Omit<OperatingExpense, "id">;
 
-/** Exact mirror of the Rust `ContractType` enum. */
-export type ContractType = "Purchase" | "Sale";
+/**
+ * Exact mirror of the Rust `Documents` struct — the six items the seller
+ * hands over to the buyer with the vehicle. `id` matches the owning
+ * contract's id: create_contract stores the payload as-is and
+ * update_documents looks the contract up by this id.
+ */
+export interface Documents {
+  id: number;
+  documents: boolean;
+  green_card: boolean;
+  company_document: boolean;
+  vehicle_card: boolean;
+  fuel_card: boolean;
+  spare_key: boolean;
+}
+
+/** The six handover item flags of `Documents`, without the id. */
+export type DocumentItems = Omit<Documents, "id">;
 
 /** Exact mirror of the Rust `ContractStatus` enum. */
 export type ContractStatus = "Paid" | "Unpaid";
@@ -126,7 +144,6 @@ export interface Contract {
   buyer_id: number;
   seller_id: number;
   car_id: number;
-  contract_type: ContractType;
   date: ISODate;
   price: number;
   /** Dealership commission percent of the contract price, e.g. 0.5 = 0.5%. */
@@ -137,6 +154,7 @@ export interface Contract {
   delivery_time: ISOTime | null;
   withdrawal_penalty: number | null;
   document_transfer_deadline_days: number | null;
+  documents: Documents;
 }
 
 /** Exact mirror of the Rust `CreateContract` struct. */

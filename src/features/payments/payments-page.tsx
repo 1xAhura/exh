@@ -18,7 +18,7 @@ import {
   usePayments,
   useUpdateCheckStatus,
 } from "@/hooks/use-payments";
-import { paymentStatusOf, paymentState } from "@/utils/payment-state";
+import { paymentStatusOf, paymentState, checkNumberOf } from "@/utils/payment-state";
 import { formatRial, toPersianDigits } from "@/utils/format";
 import { sumAmounts } from "@/utils/integer";
 import type { Payment, StagedMethodTag } from "@/types/domain";
@@ -168,7 +168,16 @@ export function PaymentsPage() {
                       <TD>
                         <MoneyText amount={payment.amount} className="font-medium text-ink" />
                       </TD>
-                      <TD><PaymentMethodBadge method={payment.method} /></TD>
+                      <TD>
+                        <div className="space-y-0.5">
+                          <PaymentMethodBadge method={payment.method} />
+                          {checkNumberOf(payment.method) !== null && (
+                            <p className="text-xs text-ink-3">
+                              شماره چک: <span className="dir-ltr">{checkNumberOf(payment.method)}</span>
+                            </p>
+                          )}
+                        </div>
+                      </TD>
                       <TD>{checkStatus !== null ? <PaymentStatusBadge status={checkStatus} /> : <span className="text-ink-3">—</span>}</TD>
                       <TD><BackendDate iso={payment.paid_at} /></TD>
                       <TD align="end">

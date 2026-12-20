@@ -8,7 +8,7 @@
 
 import { Badge } from "@/components/ui/badge";
 import { CarFront, Landmark, ScrollText } from "lucide-react";
-import type { ContractStatus, ContractType, PaymentMethod, PaymentStatus, StagedMethodTag, BankTransferTag } from "@/types/domain";
+import type { ContractStatus, DocumentItems, PaymentMethod, PaymentStatus, StagedMethodTag, BankTransferTag } from "@/types/domain";
 import { paymentStatusOf } from "@/utils/payment-state";
 
 export const CONTRACT_STATUS_LABELS: Record<ContractStatus, string> = {
@@ -22,10 +22,28 @@ export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
   Cancelled: "لغو‌شده",
 };
 
-export const CONTRACT_TYPE_LABELS: Record<ContractType, string> = {
-  Purchase: "خرید",
-  Sale: "فروش",
+/**
+ * Persian labels for the six handover items (Rust `Documents` flags) the
+ * seller hands over to the buyer with the vehicle.
+ */
+export const DOCUMENT_ITEM_LABELS: Record<keyof DocumentItems, string> = {
+  documents: "مدارک",
+  green_card: "کارت سبز",
+  company_document: "سند شرکت",
+  vehicle_card: "کارت خودرو",
+  fuel_card: "کارت سوخت",
+  spare_key: "کلید یدک",
 };
+
+/** Stable display order of the handover items. */
+export const DOCUMENT_ITEM_ORDER = [
+  "documents",
+  "green_card",
+  "company_document",
+  "vehicle_card",
+  "fuel_card",
+  "spare_key",
+] as const satisfies ReadonlyArray<keyof DocumentItems>;
 
 export const METHOD_LABELS: Record<StagedMethodTag, string> = {
   BankTransfer: "نقدی",

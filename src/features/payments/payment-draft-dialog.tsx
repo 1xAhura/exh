@@ -169,9 +169,21 @@ export function PaymentDraftDialog({
                   <Input dir="ltr" className="text-end" inputMode="numeric" value={draft.checkNationalId} onChange={(e) => patch({ checkNationalId: e.target.value })} invalid={!!err("checkNationalId")} />
                 </Field>
               </div>
-              <Field label="تاریخ سررسید" required error={err("dueDate")}>
-                <JalaliDatePicker value={draft.dueDate} onChange={(iso) => patch({ dueDate: iso })} />
-              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="شماره چک (اختیاری)" hint="در صورت درج روی چک">
+                  <Input
+                    dir="ltr"
+                    className="text-end"
+                    inputMode="numeric"
+                    placeholder="مثلاً ۱۲۳۴۵۶"
+                    value={draft.checkNumber}
+                    onChange={(e) => patch({ checkNumber: e.target.value })}
+                  />
+                </Field>
+                <Field label="تاریخ سررسید" required error={err("dueDate")}>
+                  <JalaliDatePicker value={draft.dueDate} onChange={(iso) => patch({ dueDate: iso })} />
+                </Field>
+              </div>
               <Field label="وضعیت چک" required>
                 <div className="grid gap-1.5">
                   {STATUS_OPTIONS.map((option) => (

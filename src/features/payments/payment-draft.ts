@@ -14,10 +14,11 @@
  *   cash («نقدی») asks only for تاریخ انتقال — the day the bank transfer
  *   actually took place — and there is no separate تاریخ وصول field (paid_at
  *   follows the transfer date); checks ask only for تاریخ سررسید, which maps
- *   to `due_date` inside InstallmentCheck, and their `paid_at` stays null;
+ *   to `due_date` inside BankCheck, and their `paid_at` stays null;
  *   car exchanges carry no date field and are dated the registration day.
- * - Only checks carry a status (inside InstallmentCheck); the draft keeps a
- *   `status` field that is used exclusively for the Check method.
+ * - Only checks carry a status (inside BankCheck); the draft keeps a
+ *   `status` field that is used exclusively for the Check method. The
+ *   optional check number maps to `check_number` (null when left empty).
  */
 
 import type {
@@ -59,6 +60,8 @@ export interface PaymentDraft {
   dueDate: string | null;
   payableTo: string;
   checkNationalId: string;
+  /** شماره چک — optional; empty string means the backend gets null. */
+  checkNumber: string;
   // CarExchange specifics
   exchangeCarId: number | null;
 }
@@ -78,6 +81,7 @@ export function newPaymentDraft(methodTag: StagedMethodTag = "BankTransfer", uid
     dueDate: null,
     payableTo: "",
     checkNationalId: "",
+    checkNumber: "",
     exchangeCarId: null,
   };
 }
@@ -156,6 +160,7 @@ export function draftMethod(draft: PaymentDraft): PaymentMethod {
         national_id: normalizeDigits(draft.checkNationalId),
         due_date: (draft.dueDate ?? todayISO()) as string,
         status: draft.status,
+        check_number: draft.checkNumber.trim() === "" ? null : normalizeDigits(draft.checkNumber.trim()),
       },
     };
   }
@@ -216,6 +221,7 @@ export function fromPayment(payment: Payment): PaymentDraft {
     draft.dueDate = check.due_date;
     draft.payableTo = check.payable_to;
     draft.checkNationalId = check.national_id;
+    draft.checkNumber = check.check_number ?? "";
   }
   if ("CarExchange" in method) {
     draft.exchangeCarId = method.CarExchange.car_id;

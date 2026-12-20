@@ -1,8 +1,9 @@
 /**
  * Contract commands — mirrors the contract commands in lib.rs:
  * `list_contracts`, `create_contract`, `update_contract_status`,
- * `delete_contract`, `get_contract`, `get_contract_summary`,
- * `get_contract_profit`, `get_dealership_profit_summary`.
+ * `update_documents`, `delete_contract`, `get_contract`,
+ * `get_contract_summary`, `get_contract_profit`,
+ * `get_dealership_profit_summary`.
  */
 
 import type {
@@ -11,6 +12,7 @@ import type {
   ContractSummary,
   CreateContract,
   DealershipProfitSummary,
+  Documents,
   ProfitReport,
 } from "@/types/domain";
 import { invoke } from "./invoke";
@@ -47,6 +49,14 @@ export function createContract(contract: CreateContract): Promise<number> {
 
 export function updateContractStatus(contractId: number, status: ContractStatus): Promise<void> {
   return invoke<void>("update_contract_status", { contractId, status });
+}
+
+/**
+ * Replaces the handover documents of the contract whose documents carry the
+ * same id (backend update_documents) — send the full Documents payload.
+ */
+export function updateDocuments(newDocuments: Documents): Promise<void> {
+  return invoke<void>("update_documents", { newDocuments });
 }
 
 export function deleteContract(id: number): Promise<void> {

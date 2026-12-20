@@ -1,8 +1,8 @@
-import { ArrowRight, FileText, Info, Printer, RefreshCw, Trash2, TrendingUp } from "lucide-react";
+import { ArrowRight, FileText, Info, PackageCheck, Printer, RefreshCw, Trash2, TrendingUp } from "lucide-react";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
-import { ContractStatusBadge, CONTRACT_TYPE_LABELS, PaymentMethodBadge, PaymentStateBadge } from "@/components/common/domain-badges";
+import { ContractStatusBadge, DOCUMENT_ITEM_LABELS, DOCUMENT_ITEM_ORDER, PaymentMethodBadge, PaymentStateBadge } from "@/components/common/domain-badges";
 import { CarSummaryCard, PersonSummaryCard } from "@/components/common/summary-cards";
 import { BackendDate, Identifier, MoneyText } from "@/components/common/value-text";
 import { Button } from "@/components/ui/button";
@@ -14,11 +14,13 @@ import { Table, TBody, TableWrap, TD, TH, THead, TR } from "@/components/ui/tabl
 import { ErrorState } from "@/components/ui/states";
 import { ContractDocument } from "./contract-document";
 import { useCar } from "@/hooks/use-cars";
-import { useContract, useContractProfit, useDeleteContract, useUpdateContractStatus } from "@/hooks/use-contracts";
+import { useContract, useContractProfit, useDeleteContract, useUpdateContractStatus, useUpdateDocuments } from "@/hooks/use-contracts";
 import { usePerson } from "@/hooks/use-people";
 import { usePaymentFromList } from "@/hooks/use-payments";
 import { formatTime, toPersianDigits } from "@/utils/format";
-import type { ProfitReport } from "@/types/domain";
+import { cn } from "@/utils/cn";
+import { checkNumberOf } from "@/utils/payment-state";
+import type { Documents, ProfitReport } from "@/types/domain";
 
 /**
  * Contract detail: composed from get_contract + get_person(s) + get_car, the
@@ -80,7 +82,7 @@ export function ContractDetailPage() {
           </div>
           <div className="mt-2 flex items-center gap-3">
             <h1 className="text-lg font-bold text-ink">
-              قرارداد {CONTRACT_TYPE_LABELS[contract.contract_type]} — <Identifier value={contract.id} />
+              قرارداد — <Identifier value={contract.id} />
             </h1>
             <ContractStatusBadge status={contract.status} />
           </div>
@@ -169,6 +171,8 @@ export function ContractDetailPage() {
         </Card>
       </div>
 
+      <HandoverCard documents={contract.documents} />
+
       <ProfitCard contractId={contract.id} />
 
       <ConfirmDialog
@@ -220,6 +224,56 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
       <span className="shrink-0 text-ink-3">{label}</span>
       <span className="text-end text-ink">{value}</span>
     </div>
+  );
+}
+
+/**
+ * The six handover items (backend Documents) with their delivery status.
+ * Toggling an item sends the full Documents payload through update_documents
+ * — the backend replaces the stored record — and the contract query is
+ * refetched so what is shown is always the stored state.
+ */
+function HandoverCard({ documents }: { documents: Documents }) {
+  const updateDocuments = useUpdateDocuments();
+  const pending = updateDocuments.isPending;
+
+  return (
+    <Card className="mt-4">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <PackageCheck size={16} className="text-ink-3" />
+          اقلام تحویلی
+        </CardTitle>
+      </CardHeader>
+      <CardBody>
+        <p className="mb-2.5 text-xs leading-5 text-ink-3">
+          وضعیت اقلامی که فروشنده هنگام معامله به خریدار می‌سپارد؛ با تغییر هر گزینه، وضعیت جدید بلافاصله در هسته برنامه ذخیره می‌شود.
+        </p>
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+          {DOCUMENT_ITEM_ORDER.map((key) => (
+            <label
+              key={key}
+              className={cn(
+                "flex items-center gap-2 rounded-lg border px-3 py-2 text-[13px] font-medium transition-colors",
+                documents[key]
+                  ? "border-brand bg-brand-soft text-brand-on-soft"
+                  : "border-line text-ink-2",
+                pending ? "cursor-not-allowed opacity-70" : "cursor-pointer hover:border-ink-3/50",
+              )}
+            >
+              <input
+                type="checkbox"
+                className="accent-brand"
+                checked={documents[key]}
+                disabled={pending}
+                onChange={() => updateDocuments.mutate({ ...documents, [key]: !documents[key] })}
+              />
+              {DOCUMENT_ITEM_LABELS[key]}
+            </label>
+          ))}
+        </div>
+      </CardBody>
+    </Card>
   );
 }
 
@@ -347,7 +401,16 @@ function PaymentRow({ id }: { id: number }) {
   return (
     <TR>
       <TD><Identifier value={payment.id} /></TD>
-      <TD><PaymentMethodBadge method={payment.method} /></TD>
+      <TD>
+        <div className="space-y-0.5">
+          <PaymentMethodBadge method={payment.method} />
+          {checkNumberOf(payment.method) !== null && (
+            <p className="text-xs text-ink-3">
+              شماره چک: <span className="dir-ltr">{checkNumberOf(payment.method)}</span>
+            </p>
+          )}
+        </div>
+      </TD>
       <TD><MoneyText amount={payment.amount} /></TD>
       <TD><PaymentStateBadge payment={payment} /></TD>
       <TD><BackendDate iso={payment.paid_at} /></TD>

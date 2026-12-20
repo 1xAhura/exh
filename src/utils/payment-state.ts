@@ -1,7 +1,7 @@
 /**
  * Canonical payment collection state, derived from the backend model:
  *
- * - Only checks carry a PaymentStatus (inside the InstallmentCheck payload).
+ * - Only checks carry a PaymentStatus (inside the BankCheck payload).
  * - Every other method (bank transfer, car exchange) has no status field —
  *   it counts as collected once a paid_at date is recorded, and pending
  *   otherwise. UI screens must use these helpers instead of reading
@@ -13,6 +13,12 @@ import type { ISODate, Payment, PaymentMethod, PaymentStatus } from "@/types/dom
 /** The check status of a payment, or null when the method is not a check. */
 export function paymentStatusOf(payment: Pick<Payment, "method">): PaymentStatus | null {
   if ("Check" in payment.method) return payment.method.Check.status;
+  return null;
+}
+
+/** The check number of a payment, or null when absent or not a check. */
+export function checkNumberOf(method: PaymentMethod): string | null {
+  if ("Check" in method) return method.Check.check_number ?? null;
   return null;
 }
 
