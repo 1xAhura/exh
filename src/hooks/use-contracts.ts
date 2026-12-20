@@ -103,10 +103,10 @@ export function useUpdateDocuments() {
     mutationFn: (newDocuments: Documents) => updateDocuments(newDocuments),
     onSuccess: (_data, newDocuments) => {
       qc.invalidateQueries({ queryKey: queryKeys.contract(newDocuments.id) });
-      toastSuccess("اقلام تحویلی به‌روزرسانی شد", `شناسه قرارداد: ${newDocuments.id}`);
+      toastSuccess("مدارک تحویلی به‌روزرسانی شد", `شناسه قرارداد: ${newDocuments.id}`);
     },
     onError: (error: Error) => {
-      toastError("به‌روزرسانی اقلام تحویلی ناموفق بود", error.message);
+      toastError("به‌روزرسانی مدارک تحویلی ناموفق بود", error.message);
     },
   });
 }

@@ -342,10 +342,10 @@ export function NewContractPage() {
             onSelect={(id) => { setCarId(id); setStepError(null); }}
           />
             <Card>
-              <CardHeader><CardTitle>اقلام تحویلی</CardTitle></CardHeader>
+              <CardHeader><CardTitle>مدارک تحویلی</CardTitle></CardHeader>
               <CardBody>
                 <p className="mb-2.5 text-xs leading-5 text-ink-3">
-                  مواردی که فروشنده هنگام معامله به خریدار می‌سپارد را انتخاب کنید؛ وضعیت هر قلم بعداً از صفحه قرارداد قابل تغییر است.
+                  مواردی که فروشنده هنگام معامله به خریدار می‌سپارد را انتخاب کنید؛ وضعیت هر مدرک بعداً از صفحه قرارداد قابل تغییر است.
                 </p>
                 <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                   {DOCUMENT_ITEM_ORDER.map((key) => (
@@ -599,7 +599,7 @@ export function NewContractPage() {
           <Card>
             <CardBody className="grid gap-3 text-[13px] sm:grid-cols-2">
               <Row label="تاریخ قرارداد" value={date ? toPersianDigits(date) : "—"} />
-              <Row label="اقلام تحویلی" value={selectedHandoverLabels.length > 0 ? selectedHandoverLabels.join("، ") : "هیچ‌کدام"} />
+              <Row label="مدارک تحویلی" value={selectedHandoverLabels.length > 0 ? selectedHandoverLabels.join("، ") : "هیچ‌کدام"} />
               <Row label="مبلغ کل" value={<MoneyText amount={totals.priceValue || null} className="font-medium text-ink" />} />
               <Row label="جمع پرداخت‌ها" value={formatRial(totals.committed)} />
               <Row label="مانده باقیمانده" value={formatRial(totals.remaining)} />

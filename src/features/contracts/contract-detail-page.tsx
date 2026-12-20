@@ -242,12 +242,12 @@ function HandoverCard({ documents }: { documents: Documents }) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <PackageCheck size={16} className="text-ink-3" />
-          اقلام تحویلی
+          مدارک تحویلی
         </CardTitle>
       </CardHeader>
       <CardBody>
         <p className="mb-2.5 text-xs leading-5 text-ink-3">
-          وضعیت اقلامی که فروشنده هنگام معامله به خریدار می‌سپارد؛ با تغییر هر گزینه، وضعیت جدید بلافاصله در هسته برنامه ذخیره می‌شود.
+          وضعیت مدارکی که فروشنده هنگام معامله به خریدار می‌سپارد؛ با تغییر هر گزینه، وضعیت جدید بلافاصله در هسته برنامه ذخیره می‌شود.
         </p>
         <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
           {DOCUMENT_ITEM_ORDER.map((key) => (

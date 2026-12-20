@@ -112,7 +112,7 @@ export function ContractDocument({ contract, seller, buyer, car }: ContractDocum
       </section>
 
       <section>
-        <h2 className="mb-1.5 border-b border-line pb-1 text-sm font-semibold">اقلام تحویلی</h2>
+        <h2 className="mb-1.5 border-b border-line pb-1 text-sm font-semibold">مدارک تحویلی</h2>
         <table className="w-full border border-line text-[13px]">
           <thead className="bg-surface-2 text-xs text-ink-3">
             <tr>
