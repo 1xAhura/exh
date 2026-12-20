@@ -27,6 +27,8 @@ export const queryKeys = {
   person: (id: number) => ["person", id] as const,
   cars: ["cars"] as const,
   car: (id: number) => ["car", id] as const,
+  /** Dealership assets — get_owned_cars (Owned and still InStock). */
+  ownedCars: ["owned-cars"] as const,
   payments: ["payments"] as const,
   paymentDetail: (id: number) => ["payment-detail", id] as const,
   operatingExpenses: ["operating-expenses"] as const,

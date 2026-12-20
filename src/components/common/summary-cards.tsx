@@ -4,6 +4,7 @@
  */
 
 import { Badge } from "@/components/ui/badge";
+import { CarOwnershipBadge, InventoryStatusBadge } from "@/components/common/domain-badges";
 import { PlateText } from "@/components/common/license-plate";
 import { Identifier, MoneyText } from "./value-text";
 import type { Car, Person } from "@/types/domain";
@@ -49,6 +50,10 @@ export function CarSummaryCard({ car }: { car: Car }) {
         <Badge tone="neutral">
           شناسه: <Identifier value={car.id} />
         </Badge>
+      </div>
+      <div className="mb-2 flex flex-wrap items-center gap-1.5">
+        <CarOwnershipBadge ownership={car.ownership} />
+        <InventoryStatusBadge status={car.inventory_status} />
       </div>
       <div className="grid gap-1.5">
         {car.purchase_price !== null && (

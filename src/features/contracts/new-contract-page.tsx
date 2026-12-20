@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, CheckCircle2, CircleDashed, Link2, Plus, Trash2, Pencil } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { DOCUMENT_ITEM_LABELS, DOCUMENT_ITEM_ORDER, methodIcon, METHOD_LABELS, BANK_TRANSFER_TYPE_LABELS, PaymentStateBadge } from "@/components/common/domain-badges";
 import { CarSummaryCard, PersonSummaryCard } from "@/components/common/summary-cards";
@@ -17,7 +17,7 @@ import { computeTotals } from "./contract-financials";
 import { PaymentDraftDialog } from "@/features/payments/payment-draft-dialog";
 import { draftMethod, draftPaidAt, fromPayment, toCreatePayment, type PaymentDraft } from "@/features/payments/payment-draft";
 import { createPayment, getPaymentDetail } from "@/services/tauri/payments.service";
-import { useCar, useCars } from "@/hooks/use-cars";
+import { useCar, useCars, useUpdateCarInventoryStatus, useUpdateCarOwnership } from "@/hooks/use-cars";
 import { usePeople, usePerson } from "@/hooks/use-people";
 import { useContracts, useCreateContract } from "@/hooks/use-contracts";
 import { usePayments } from "@/hooks/use-payments";
@@ -43,11 +43,19 @@ interface StagedPayment {
  * On submit, staged payments are created first (create_payment), then the
  * contract references their ids (create_contract). If a payment was already
  * created in a failed attempt, its id is reused so retries never duplicate.
+ * Right after create_contract, the traded car is classified (Owned vs
+ * Consigned per the ownership toggle) and marked Sold, and every CarExchange
+ * trade-in is classified Owned — via the dedicated car update commands.
  */
 export function NewContractPage() {
   const navigate = useNavigate();
-  const createContract = useCreateContract((id) => navigate(`/contracts/${id}`));
+  // Navigation happens in submit() after the car side effects complete —
+  // not in the mutation's onSuccess — so the sold car is fully updated first.
+  const createContract = useCreateContract();
   const addPayment = useSessionStore((s) => s.addPayment);
+  /** Car side effects of a sale: classify the vehicle and mark it sold. */
+  const updateCarOwnershipM = useUpdateCarOwnership();
+  const updateCarStatusM = useUpdateCarInventoryStatus();
 
   const [step, setStep] = useState(0);
   const [buyerId, setBuyerId] = useState<number | null>(null);
@@ -93,6 +101,14 @@ export function NewContractPage() {
   const { data: buyerRecord } = usePerson(buyerId && buyerId > 0 ? buyerId : null);
   const { data: sellerRecord } = usePerson(sellerId && sellerId > 0 ? sellerId : null);
   const { data: carRecord } = useCar(carId && carId > 0 ? carId : null);
+  /** Contract-time classification of the traded vehicle: checked → Owned
+   * (dealership asset), unchecked → Consigned. Trade-in vehicles received as
+   * payment always become Owned regardless of this toggle. */
+  const [carOwned, setCarOwned] = useState(true);
+  // Prefill from the selected car's stored classification; re-sync on change.
+  useEffect(() => {
+    if (carRecord) setCarOwned(carRecord.ownership === "Owned");
+  }, [carRecord?.id, carRecord?.ownership]);
 
   const buyer = buyerId && buyerId > 0 ? buyerRecord : undefined;
   const seller = sellerId && sellerId > 0 ? sellerRecord : undefined;
@@ -209,7 +225,32 @@ export function NewContractPage() {
         document_transfer_deadline_days: deadlineDays === "" ? null : Number(deadlineDays),
         documents: { id: nextContractId, ...handover },
       };
-      createContract.mutate(payload);
+      // 3) Classify the vehicle (Owned vs Consigned) and mark it sold —
+      //    create_contract does not touch the car record, so the dedicated
+      //    car commands run right after it. Every mutation invalidates the
+      //    car queries, so all pages reflect the new state immediately.
+      const newContractId = await createContract.mutateAsync(payload);
+      try {
+        await updateCarOwnershipM.mutateAsync({
+          id: carId as number,
+          carOwnership: carOwned ? "Owned" : "Consigned",
+        });
+        await updateCarStatusM.mutateAsync({ id: carId as number, inventoryStatus: "Sold" });
+        // Trade-ins: a vehicle received as payment (CarExchange) becomes a
+        // dealership asset regardless of the classification above.
+        for (const item of staged) {
+          if (item.draft.methodTag === "CarExchange" && item.draft.exchangeCarId !== null) {
+            await updateCarOwnershipM.mutateAsync({
+              id: item.draft.exchangeCarId,
+              carOwnership: "Owned",
+            });
+          }
+        }
+      } catch {
+        // The car mutations surface their own error toasts; the contract
+        // itself is stored, so continue to its detail page.
+      }
+      navigate(`/contracts/${newContractId}`);
     } catch (error) {
       toastError("ثبت پرداخت‌ها ناموفق بود", (error as Error).message);
     }
@@ -275,7 +316,8 @@ export function NewContractPage() {
     }
   }
 
-  const submitting = createContract.isPending;
+  const submitting =
+    createContract.isPending || updateCarOwnershipM.isPending || updateCarStatusM.isPending;
 
   return (
     <>
@@ -341,6 +383,30 @@ export function NewContractPage() {
             selectedId={carId}
             onSelect={(id) => { setCarId(id); setStepError(null); }}
           />
+            <Card>
+              <CardHeader><CardTitle>مالکیت خودرو</CardTitle></CardHeader>
+              <CardBody>
+                <p className="mb-2.5 text-xs leading-5 text-ink-3">
+                  اگر خودرو متعلق به نمایشگاه است، آن را «دارایی» نشان دهید؛ خودروی امانی برای فروش موجود است اما دارایی
+                  نمایشگاه به شمار نمی‌آید. خودرویی که به‌جای بخشی از مبلغ معامله دریافت می‌شود (معاوضه) همیشه دارایی
+                  نمایشگاه ثبت می‌شود.
+                </p>
+                <label
+                  className={cn(
+                    "flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[13px] font-medium transition-colors",
+                    carOwned ? "border-brand bg-brand-soft text-brand-on-soft" : "border-line text-ink-2 hover:border-ink-3/50",
+                  )}
+                >
+                  <input
+                    type="checkbox"
+                    className="accent-brand"
+                    checked={carOwned}
+                    onChange={() => setCarOwned((v) => !v)}
+                  />
+                  این خودرو دارایی متعلق به نمایشگاه است
+                </label>
+              </CardBody>
+            </Card>
             <Card>
               <CardHeader><CardTitle>مدارک تحویلی</CardTitle></CardHeader>
               <CardBody>
@@ -600,6 +666,7 @@ export function NewContractPage() {
             <CardBody className="grid gap-3 text-[13px] sm:grid-cols-2">
               <Row label="تاریخ قرارداد" value={date ? toPersianDigits(date) : "—"} />
               <Row label="مدارک تحویلی" value={selectedHandoverLabels.length > 0 ? selectedHandoverLabels.join("، ") : "هیچ‌کدام"} />
+              <Row label="مالکیت خودرو" value={carOwned ? "دارایی نمایشگاه" : "امانی"} />
               <Row label="مبلغ کل" value={<MoneyText amount={totals.priceValue || null} className="font-medium text-ink" />} />
               <Row label="جمع پرداخت‌ها" value={formatRial(totals.committed)} />
               <Row label="مانده باقیمانده" value={formatRial(totals.remaining)} />
@@ -612,7 +679,8 @@ export function NewContractPage() {
           </Card>
 
           <p className="text-xs leading-6 text-ink-3">
-            با ثبت، ابتدا {toPersianDigits(staged.length)} پرداخت مرحله بالا در هسته برنامه ثبت و سپس قرارداد با شناسه آن‌ها ایجاد می‌شود.
+            با ثبت، ابتدا {toPersianDigits(staged.length)} پرداخت مرحله بالا در هسته برنامه ثبت و سپس قرارداد با شناسه
+            آن‌ها ایجاد می‌شود؛ مالکیت خودرو بر اساس انتخاب شما به‌روزرسانی و وضعیت موجودی آن «فروخته‌شده» می‌شود.
           </p>
         </div>
       )}

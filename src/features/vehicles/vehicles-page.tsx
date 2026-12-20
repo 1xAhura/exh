@@ -1,5 +1,6 @@
 import { CarFront, Plus, Search, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { CarOwnershipBadge, InventoryStatusBadge } from "@/components/common/domain-badges";
 import { PlateText } from "@/components/common/license-plate";
 import { Identifier } from "@/components/common/value-text";
 import { Button } from "@/components/ui/button";
@@ -11,15 +12,28 @@ import { Table, TableSkeleton, TBody, TableWrap, TD, TH, THead, TR } from "@/com
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { CarDetailDialog } from "./car-detail-dialog";
 import { CarFormDrawer } from "./car-form-drawer";
-import { useCars, useDeleteCar } from "@/hooks/use-cars";
+import { useCars, useDeleteCar, useOwnedCars } from "@/hooks/use-cars";
 import { toLatinDigits, toPersianDigits } from "@/utils/format";
+import { cn } from "@/utils/cn";
 import type { Car, CarSummary } from "@/types/domain";
 
 /**
- * Vehicle inventory — backed by list_cars. Search runs client-side over the
- * loaded summaries; details, editing and deletion go through
- * get_car / update_car / delete_car.
+ * Vehicle inventory — backed by list_cars. Search and the ownership/status
+ * filters run client-side over the loaded summaries; details, editing and
+ * deletion go through get_car / update_car / delete_car, while ownership and
+ * inventory status also change through their dedicated update commands.
  */
+
+/** Listing filter — mirrors the CarOwnership / InventoryStatus enums. */
+type VehicleFilter = "All" | "Owned" | "Consigned" | "InStock" | "Sold";
+
+const VEHICLE_FILTERS: ReadonlyArray<{ key: VehicleFilter; label: string }> = [
+  { key: "All", label: "همه" },
+  { key: "Owned", label: "متعلق به نمایشگاه" },
+  { key: "Consigned", label: "امانی" },
+  { key: "InStock", label: "موجود برای فروش" },
+  { key: "Sold", label: "فروخته‌شده" },
+];
 export function VehiclesPage() {
   const { data, isPending, error, refetch } = useCars();
   const deleteCar = useDeleteCar();
@@ -29,6 +43,22 @@ export function VehiclesPage() {
   const [detailId, setDetailId] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CarSummary | null>(null);
   const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<VehicleFilter>("All");
+  /** Dealership assets — Owned cars still InStock (get_owned_cars). */
+  const { data: ownedAssets } = useOwnedCars();
+
+  /** Per-filter counts for the filter pills. */
+  const counts = useMemo(() => {
+    const c: Record<VehicleFilter, number> = { All: 0, Owned: 0, Consigned: 0, InStock: 0, Sold: 0 };
+    for (const car of data ?? []) {
+      c.All++;
+      if (car.ownership === "Owned") c.Owned++;
+      else c.Consigned++;
+      if (car.inventory_status === "InStock") c.InStock++;
+      else c.Sold++;
+    }
+    return c;
+  }, [data]);
 
   const filtered = useMemo(() => {
     if (!data) return [];
@@ -36,19 +66,23 @@ export function VehiclesPage() {
     return [...data]
       .sort((a, b) => b.id - a.id)
       .filter((c) => {
+        if (filter === "Owned" && c.ownership !== "Owned") return false;
+        if (filter === "Consigned" && c.ownership !== "Consigned") return false;
+        if (filter === "InStock" && c.inventory_status !== "InStock") return false;
+        if (filter === "Sold" && c.inventory_status !== "Sold") return false;
         if (!q) return true;
         // Plate digits may be searched in Persian or Latin digits.
         return [c.vehicle_type, c.license_plate, c.production_year, c.color]
           .filter(Boolean)
           .some((v) => toLatinDigits(String(v)).includes(toLatinDigits(q)));
       });
-  }, [data, search]);
+  }, [data, search, filter]);
 
   return (
     <>
       <PageHeader
         title="خودروها"
-        description="فهرست کامل خودروهای ثبت‌شده در هسته برنامه؛ موجودی معاملات نمایشگاه."
+        description="فهرست کامل خودروهای ثبت‌شده در هسته برنامه؛ موجودی معاملات نمایشگاه. خودروهای امانی برای فروش موجودند اما دارایی نمایشگاه به شمار نمی‌آیند."
         actions={
           <Button onClick={() => setDrawerOpen(true)}>
             <Plus size={16} />
@@ -74,6 +108,34 @@ export function VehiclesPage() {
           </div>
         </div>
 
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {VEHICLE_FILTERS.map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => setFilter(f.key)}
+                className={cn(
+                  "rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
+                  filter === f.key
+                    ? "border-brand bg-brand-soft text-brand-on-soft"
+                    : "border-line text-ink-2 hover:border-ink-3/50",
+                )}
+              >
+                {f.label} ({toPersianDigits(counts[f.key])})
+              </button>
+            ))}
+          </div>
+          {ownedAssets && (
+            <span
+              className="text-xs font-medium text-brand"
+              title="خودروهای متعلق به نمایشگاه که هنوز فروخته نشده‌اند"
+            >
+              دارایی فعلی نمایشگاه: {toPersianDigits(ownedAssets.length)} خودرو
+            </span>
+          )}
+        </div>
+
         {isPending ? (
           <TableWrap className="px-2 pb-2">
             <Table>
@@ -84,10 +146,11 @@ export function VehiclesPage() {
                   <TH>پلاک</TH>
                   <TH>سال تولید</TH>
                   <TH>رنگ</TH>
+                  <TH>وضعیت</TH>
                   <TH align="end">عملیات</TH>
                 </TR>
               </THead>
-              <TableSkeleton rows={4} cols={6} />
+              <TableSkeleton rows={4} cols={7} />
             </Table>
           </TableWrap>
         ) : error ? (
@@ -111,6 +174,7 @@ export function VehiclesPage() {
                   <TH>پلاک</TH>
                   <TH>سال تولید</TH>
                   <TH>رنگ</TH>
+                  <TH>وضعیت</TH>
                   <TH align="end">عملیات</TH>
                 </TR>
               </THead>
@@ -124,6 +188,12 @@ export function VehiclesPage() {
                     <TD><PlateText value={car.license_plate} /></TD>
                     <TD>{car.production_year ?? "—"}</TD>
                     <TD>{car.color ?? "—"}</TD>
+                    <TD>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <CarOwnershipBadge ownership={car.ownership} />
+                        <InventoryStatusBadge status={car.inventory_status} />
+                      </div>
+                    </TD>
                     <TD align="end">
                       <div className="flex items-center justify-end gap-1">
                         <Button

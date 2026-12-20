@@ -2,8 +2,10 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { ErrorState } from "@/components/ui/states";
 import { CarSummaryCard } from "@/components/common/summary-cards";
+import { INVENTORY_STATUS_LABELS, OWNERSHIP_LABELS } from "@/components/common/domain-badges";
 import { Button } from "@/components/ui/button";
-import { useCar } from "@/hooks/use-cars";
+import { useCar, useUpdateCarInventoryStatus, useUpdateCarOwnership } from "@/hooks/use-cars";
+import { cn } from "@/utils/cn";
 import type { Car } from "@/types/domain";
 
 /**
@@ -23,6 +25,9 @@ export function CarDetailDialog({
   onDelete?: (car: Car) => void;
 }) {
   const { data, isPending, error, refetch } = useCar(carId);
+  /** Dedicated update commands for ownership / inventory status (lib.rs). */
+  const updateOwnership = useUpdateCarOwnership();
+  const updateStatus = useUpdateCarInventoryStatus();
 
   return (
     <Dialog open={carId !== null} onOpenChange={onOpenChange}>
@@ -53,7 +58,56 @@ export function CarDetailDialog({
           </div>
         )}
         {error && <ErrorState message={error.message} onRetry={() => refetch()} />}
-        {data && <CarSummaryCard car={data} />}
+        {data && (
+          <>
+            <CarSummaryCard car={data} />
+            <div className="mt-3 space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                {(["Owned", "Consigned"] as const).map((o) => (
+                  <button
+                    key={o}
+                    type="button"
+                    disabled={updateOwnership.isPending}
+                    onClick={() => {
+                      if (data.ownership !== o) updateOwnership.mutate({ id: data.id, carOwnership: o });
+                    }}
+                    className={cn(
+                      "rounded-lg border px-3 py-1.5 text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-70",
+                      data.ownership === o
+                        ? "border-brand bg-brand-soft text-brand-on-soft"
+                        : "border-line text-ink-2 hover:border-ink-3/50",
+                    )}
+                  >
+                    {OWNERSHIP_LABELS[o]}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {(["InStock", "Sold"] as const).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    disabled={updateStatus.isPending}
+                    onClick={() => {
+                      if (data.inventory_status !== s) updateStatus.mutate({ id: data.id, inventoryStatus: s });
+                    }}
+                    className={cn(
+                      "rounded-lg border px-3 py-1.5 text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-70",
+                      data.inventory_status === s
+                        ? "border-brand bg-brand-soft text-brand-on-soft"
+                        : "border-line text-ink-2 hover:border-ink-3/50",
+                    )}
+                  >
+                    {INVENTORY_STATUS_LABELS[s]}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs leading-5 text-ink-3">
+                با انتخاب هر گزینه، مقدار مستقیماً در هسته برنامه ذخیره می‌شود؛ گزینه فعال وضعیت فعلی خودرو است.
+              </p>
+            </div>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

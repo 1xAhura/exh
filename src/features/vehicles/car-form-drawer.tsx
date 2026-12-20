@@ -11,7 +11,8 @@ import { RialInput } from "@/components/ui/rial-input";
 import { useCreateCar, useUpdateCar } from "@/hooks/use-cars";
 import { optionalText, requiredText } from "@/utils/schemas";
 import { formatRial } from "@/utils/format";
-import type { Car } from "@/types/domain";
+import { cn } from "@/utils/cn";
+import type { Car, CarOwnership } from "@/types/domain";
 
 const carSchema = z.object({
   vehicle_type: requiredText(120, "نوع خودرو"),
@@ -45,6 +46,8 @@ export function CarFormDrawer({
   const updateCar = useUpdateCar(() => onOpenChange(false));
   /** Initial purchase price in IRR (digits string; empty = unset). */
   const [purchasePrice, setPurchasePrice] = useState("");
+  /** Ownership classification — dealership asset vs consignment vehicle. */
+  const [ownership, setOwnership] = useState<CarOwnership>("Owned");
   /**
    * License plate — canonical structured string («13ب111 10») or "".
    * Validated outside the zod schema because it is produced by the
@@ -70,6 +73,7 @@ export function CarFormDrawer({
     setPurchasePrice(car?.purchase_price != null ? String(car.purchase_price) : "");
     setLicensePlate(car?.license_plate ?? "");
     setPlateError(null);
+    setOwnership(car?.ownership ?? "Owned");
     if (car) {
       form.reset({
         vehicle_type: car.vehicle_type ?? "",
@@ -101,6 +105,10 @@ export function CarFormDrawer({
       color: values.color ?? null,
       license_plate: plate === "" ? null : plate,
       purchase_price: purchasePrice === "" ? null : Number(purchasePrice),
+      // New cars start InStock; editing keeps the stored status — status
+      // changes go through update_car_inventory_status / the sale flow.
+      ownership,
+      inventory_status: car ? car.inventory_status : "InStock",
     };
     if (car) {
       updateCar.mutate({ id: car.id, ...payload });
@@ -166,6 +174,48 @@ export function CarFormDrawer({
 
           <Field label="شماره ثبت پلیس" htmlFor="car-police" error={error("police_registration_number")}>
             <Input id="car-police" dir="ltr" className="text-end" {...form.register("police_registration_number")} invalid={!!error("police_registration_number")} />
+          </Field>
+
+          <Field
+            label="مالکیت خودرو"
+            hint="متعلق به نمایشگاه: دارایی نمایشگاه است. امانی: برای فروش به نمایشگاه سپرده شده اما دارایی نمایشگاه نیست."
+          >
+            <div className="grid grid-cols-2 gap-2">
+              <label
+                className={cn(
+                  "flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[13px] font-medium transition-colors",
+                  ownership === "Owned"
+                    ? "border-brand bg-brand-soft text-brand-on-soft"
+                    : "border-line text-ink-2 hover:border-ink-3/50",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="car-ownership"
+                  className="accent-brand"
+                  checked={ownership === "Owned"}
+                  onChange={() => setOwnership("Owned")}
+                />
+                متعلق به نمایشگاه
+              </label>
+              <label
+                className={cn(
+                  "flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[13px] font-medium transition-colors",
+                  ownership === "Consigned"
+                    ? "border-brand bg-brand-soft text-brand-on-soft"
+                    : "border-line text-ink-2 hover:border-ink-3/50",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="car-ownership"
+                  className="accent-brand"
+                  checked={ownership === "Consigned"}
+                  onChange={() => setOwnership("Consigned")}
+                />
+                امانی
+              </label>
+            </div>
           </Field>
 
           <Field

@@ -8,7 +8,7 @@
 
 import { Badge } from "@/components/ui/badge";
 import { CarFront, Landmark, ScrollText } from "lucide-react";
-import type { ContractStatus, DocumentItems, PaymentMethod, PaymentStatus, StagedMethodTag, BankTransferTag } from "@/types/domain";
+import type { CarOwnership, ContractStatus, DocumentItems, InventoryStatus, PaymentMethod, PaymentStatus, StagedMethodTag, BankTransferTag } from "@/types/domain";
 import { paymentStatusOf } from "@/utils/payment-state";
 
 export const CONTRACT_STATUS_LABELS: Record<ContractStatus, string> = {
@@ -20,6 +20,18 @@ export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
   Pending: "در انتظار",
   Completed: "وصول‌شده",
   Cancelled: "لغو‌شده",
+};
+
+/** Ownership classification of a vehicle — dealership asset vs consignment. */
+export const OWNERSHIP_LABELS: Record<CarOwnership, string> = {
+  Owned: "متعلق به نمایشگاه",
+  Consigned: "امانی",
+};
+
+/** Inventory status of a vehicle. Consigned cars are also "for sale" while InStock. */
+export const INVENTORY_STATUS_LABELS: Record<InventoryStatus, string> = {
+  InStock: "موجود برای فروش",
+  Sold: "فروخته‌شده",
 };
 
 /**
@@ -70,6 +82,16 @@ export function ContractStatusBadge({ status }: { status: ContractStatus }) {
 
 export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
   return <Badge tone={paymentStatusTone(status)}>{PAYMENT_STATUS_LABELS[status]}</Badge>;
+}
+
+/** Ownership badge — dealership asset vs consignment vehicle. */
+export function CarOwnershipBadge({ ownership }: { ownership: CarOwnership }) {
+  return <Badge tone={ownership === "Owned" ? "brand" : "neutral"}>{OWNERSHIP_LABELS[ownership]}</Badge>;
+}
+
+/** Inventory-status badge — available for sale vs sold. */
+export function InventoryStatusBadge({ status }: { status: InventoryStatus }) {
+  return <Badge tone={status === "InStock" ? "success" : "info"}>{INVENTORY_STATUS_LABELS[status]}</Badge>;
 }
 
 /** Status badge for a payment — checks only; other methods have no status. */

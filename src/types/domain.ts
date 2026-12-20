@@ -32,6 +32,12 @@ export interface Person {
 /** Exact mirror of the Rust `CreatePerson` struct. */
 export type CreatePerson = Omit<Person, "id">;
 
+/** Exact mirror of the Rust `CarOwnership` enum — dealership asset vs consignment. */
+export type CarOwnership = "Owned" | "Consigned";
+
+/** Exact mirror of the Rust `InventoryStatus` enum — in stock (available for sale) vs sold. */
+export type InventoryStatus = "InStock" | "Sold";
+
 /** Exact mirror of the Rust `Car` struct. */
 export interface Car {
   id: number;
@@ -44,6 +50,10 @@ export interface Car {
   license_plate: string | null;
   /** Initial purchase price in IRR — basis of the dealership profit calc. */
   purchase_price: number | null;
+  /** Ownership classification: dealership asset or consignment vehicle. */
+  ownership: CarOwnership;
+  /** Inventory status: available for sale, or sold. */
+  inventory_status: InventoryStatus;
 }
 
 /** Exact mirror of the Rust `CreateCar` struct. */
@@ -185,6 +195,8 @@ export interface CarSummary {
   production_year: string | null;
   color: string | null;
   license_plate: string | null;
+  ownership: CarOwnership;
+  inventory_status: InventoryStatus;
 }
 
 /** Exact mirror of the Rust `PaymentDetail` struct (get_payment_detail response). */
