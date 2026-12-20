@@ -160,9 +160,9 @@ pub struct Contract {
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct Documents {
     pub id: u32,
-    pub green_card: bool,
-    pub company_document: bool,
-    pub vehicle_card: bool,
+    pub vehicle_registration_document: bool,
+    pub manufacturer_certificate: bool,
+    pub vehicle_identification_card: bool,
     pub fuel_card: bool,
     pub spare_key: bool,
 }
