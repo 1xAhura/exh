@@ -44,6 +44,8 @@ pub struct Car {
     pub color: Option<String>,
     pub license_plate: Option<String>,
     pub purchase_price: Option<u64>,
+    pub ownership: CarOwnership,
+    pub inventory_status: InventoryStatus,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -53,6 +55,8 @@ pub struct CarSummary {
     pub production_year: Option<String>,
     pub color: Option<String>,
     pub license_plate: Option<String>,
+    pub ownership: CarOwnership,
+    pub inventory_status: InventoryStatus,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -65,6 +69,20 @@ pub struct CreateCar {
     pub color: Option<String>,
     pub license_plate: Option<String>,
     pub purchase_price: Option<u64>,
+    pub ownership: CarOwnership,
+    pub inventory_status: InventoryStatus,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, PartialEq, Copy, Clone)]
+pub enum CarOwnership {
+    Owned,
+    Consigned,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, PartialEq, Copy, Clone)]
+pub enum InventoryStatus {
+    InStock,
+    Sold,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, PartialEq)]
@@ -347,6 +365,8 @@ impl AppState {
             let production_year = car.production_year.clone();
             let color = car.color.clone();
             let license_plate = car.license_plate.clone();
+            let ownership = car.ownership;
+            let inventory_status = car.inventory_status;
 
             summaries.push(CarSummary {
                 id,
@@ -354,6 +374,8 @@ impl AppState {
                 production_year,
                 color,
                 license_plate,
+                ownership,
+                inventory_status,
             });
         }
 
@@ -403,6 +425,8 @@ impl AppState {
             color: new_car.color,
             license_plate: new_car.license_plate,
             purchase_price: new_car.purchase_price,
+            ownership: new_car.ownership,
+            inventory_status: new_car.inventory_status,
         });
 
         Ok(next_id)
@@ -654,6 +678,30 @@ impl AppState {
         }
     }
 
+    fn update_car_ownership(&mut self, id: u32, car_ownership: CarOwnership) -> Result<(), String> {
+        match self.cars.iter_mut().find(|car| car.id == id) {
+            Some(car) => {
+                car.ownership = car_ownership;
+                Ok(())
+            }
+            None => Err(format!("car #{} not found", id)),
+        }
+    }
+
+    fn update_car_inventory_status(
+        &mut self,
+        id: u32,
+        inventory_status: InventoryStatus,
+    ) -> Result<(), String> {
+        match self.cars.iter_mut().find(|car| car.id == id) {
+            Some(car) => {
+                car.inventory_status = inventory_status;
+                Ok(())
+            }
+            None => Err(format!("car #{} not found", id)),
+        }
+    }
+
     fn get_person(&self, id: u32) -> Option<&Person> {
         self.people.iter().find(|person| person.id == id)
     }
@@ -800,6 +848,17 @@ impl AppState {
                 })
             })
     }
+
+    fn get_owned_cars(&self) -> Vec<Car> {
+        self.cars
+            .iter()
+            .filter(|car| {
+                car.ownership == CarOwnership::Owned
+                    && car.inventory_status == InventoryStatus::InStock
+            })
+            .cloned()
+            .collect()
+    }
 }
 
 #[tauri::command]
@@ -934,6 +993,28 @@ fn update_documents(
 }
 
 #[tauri::command]
+fn update_car_ownership(
+    state: tauri::State<Mutex<AppState>>,
+    id: u32,
+    car_ownership: CarOwnership,
+) -> Result<(), String> {
+    let mut db = state.lock().map_err(|e| e.to_string())?;
+    db.update_car_ownership(id, car_ownership)?;
+    db.save()
+}
+
+#[tauri::command]
+fn update_car_inventory_status(
+    state: tauri::State<Mutex<AppState>>,
+    id: u32,
+    inventory_status: InventoryStatus,
+) -> Result<(), String> {
+    let mut db = state.lock().map_err(|e| e.to_string())?;
+    db.update_car_inventory_status(id, inventory_status)?;
+    db.save()
+}
+
+#[tauri::command]
 fn create_person(
     state: tauri::State<Mutex<AppState>>,
     person: CreatePerson,
@@ -1047,6 +1128,12 @@ fn get_dealership_profit_summary(
 }
 
 #[tauri::command]
+fn get_owned_cars(state: tauri::State<Mutex<AppState>>) -> Result<Vec<Car>, String> {
+    let db = state.lock().map_err(|e| e.to_string())?;
+    Ok(db.get_owned_cars())
+}
+
+#[tauri::command]
 fn save_state(state: tauri::State<Mutex<AppState>>) -> Result<String, String> {
     let db = state.lock().map_err(|e| e.to_string())?;
     db.save()?;
@@ -1078,6 +1165,8 @@ pub fn run() {
             update_contract_status,
             update_operating_expense,
             update_documents,
+            update_car_ownership,
+            update_car_inventory_status,
             create_person,
             create_car,
             create_payment,
@@ -1090,6 +1179,7 @@ pub fn run() {
             get_contract,
             get_contract_profit,
             get_dealership_profit_summary,
+            get_owned_cars,
             save_state
         ])
         .run(tauri::generate_context!())
