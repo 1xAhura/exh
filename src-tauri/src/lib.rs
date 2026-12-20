@@ -94,7 +94,7 @@ pub struct CardToCard {
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, PartialEq)]
-pub struct InstallmentCheck {
+pub struct BankCheck {
     pub amount: u64,
     pub payable_to: String,
     pub national_id: String,
@@ -129,7 +129,7 @@ pub struct CreatePayment {
 #[derive(serde::Serialize, serde::Deserialize, Clone, PartialEq)]
 pub enum PaymentMethod {
     BankTransfer(BankTransfer),
-    Check(InstallmentCheck),
+    Check(BankCheck),
     CarExchange { car_id: u32 },
 }
 
