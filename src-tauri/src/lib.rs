@@ -144,7 +144,6 @@ pub struct Contract {
     pub buyer_id: u32,
     pub seller_id: u32,
     pub car_id: u32,
-    pub contract_type: ContractType,
     pub date: NaiveDate,
     pub price: u64,
     pub commission_percent: Option<f64>,
@@ -203,7 +202,6 @@ pub struct CreateContract {
     pub buyer_id: u32,
     pub seller_id: u32,
     pub car_id: u32,
-    pub contract_type: ContractType,
     pub date: NaiveDate,
     pub price: u64,
     pub commission_percent: Option<f64>,
@@ -219,12 +217,6 @@ pub struct CreateContract {
     pub vehicle_card: bool,
     pub fuel_card: bool,
     pub spare_key: bool,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Copy, Clone, PartialEq)]
-pub enum ContractType {
-    Purchase,
-    Sale,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Copy, Clone)]
@@ -429,7 +421,6 @@ impl AppState {
             buyer_id: new_contract.buyer_id,
             seller_id: new_contract.seller_id,
             car_id: new_contract.car_id,
-            contract_type: new_contract.contract_type,
             date: new_contract.date,
             price: new_contract.price,
             commission_percent: new_contract.commission_percent,
