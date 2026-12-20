@@ -100,6 +100,7 @@ pub struct InstallmentCheck {
     pub national_id: String,
     pub due_date: NaiveDate,
     pub status: PaymentStatus,
+    pub check_number: Option<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
