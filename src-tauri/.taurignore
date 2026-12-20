@@ -1,0 +1,5 @@
+# exh-state.json is runtime data: the backend writes it after every
+# AppState mutation and reads it back on startup. It must not trigger
+# the tauri dev watcher rebuild. Rust sources, Cargo.toml and
+# tauri.conf.json keep their normal rebuild behavior.
+exh-state.json
