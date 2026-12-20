@@ -634,10 +634,24 @@ impl AppState {
             }
             None => {
                 return Err(format!(
-                    "operating expense #{} not found!",
+                    "operating expense #{} not found",
                     updated_expense.id
                 ));
             }
+        }
+    }
+
+    fn update_documents(&mut self, new_documents: Documents) -> Result<(), String> {
+        match self
+            .contracts
+            .iter_mut()
+            .find(|contract| contract.documents.id == new_documents.id)
+        {
+            Some(contract) => {
+                contract.documents = new_documents;
+                Ok(())
+            }
+            None => Err(format!("documents #{} not found", new_documents.id)),
         }
     }
 
@@ -911,6 +925,16 @@ fn update_operating_expense(
 }
 
 #[tauri::command]
+fn update_documents(
+    state: tauri::State<Mutex<AppState>>,
+    new_documents: Documents,
+) -> Result<(), String> {
+    let mut db = state.lock().map_err(|e| e.to_string())?;
+    db.update_documents(new_documents)?;
+    db.save()
+}
+
+#[tauri::command]
 fn create_person(
     state: tauri::State<Mutex<AppState>>,
     person: CreatePerson,
@@ -1054,6 +1078,7 @@ pub fn run() {
             update_check_status,
             update_contract_status,
             update_operating_expense,
+            update_documents,
             create_person,
             create_car,
             create_payment,
