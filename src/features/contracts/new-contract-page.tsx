@@ -53,12 +53,11 @@ export function NewContractPage() {
   const [buyerId, setBuyerId] = useState<number | null>(null);
   const [sellerId, setSellerId] = useState<number | null>(null);
   const [carId, setCarId] = useState<number | null>(null);
-  /** Six handover items (Rust Documents flags) selected for delivery; all false until picked. */
+  /** Five handover items (Rust Documents flags) selected for delivery; all false until picked. */
   const [handover, setHandover] = useState<DocumentItems>({
-    documents: false,
-    green_card: false,
-    company_document: false,
-    vehicle_card: false,
+    vehicle_registration_document: false,
+    manufacturer_certificate: false,
+    vehicle_identification_card: false,
     fuel_card: false,
     spare_key: false,
   });

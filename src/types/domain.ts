@@ -117,22 +117,21 @@ export interface OperatingExpense {
 export type CreateOperatingExpense = Omit<OperatingExpense, "id">;
 
 /**
- * Exact mirror of the Rust `Documents` struct — the six items the seller
+ * Exact mirror of the Rust `Documents` struct — the five items the seller
  * hands over to the buyer with the vehicle. `id` matches the owning
  * contract's id: create_contract stores the payload as-is and
  * update_documents looks the contract up by this id.
  */
 export interface Documents {
   id: number;
-  documents: boolean;
-  green_card: boolean;
-  company_document: boolean;
-  vehicle_card: boolean;
+  vehicle_registration_document: boolean;
+  manufacturer_certificate: boolean;
+  vehicle_identification_card: boolean;
   fuel_card: boolean;
   spare_key: boolean;
 }
 
-/** The six handover item flags of `Documents`, without the id. */
+/** The five handover item flags of `Documents`, without the id. */
 export type DocumentItems = Omit<Documents, "id">;
 
 /** Exact mirror of the Rust `ContractStatus` enum. */

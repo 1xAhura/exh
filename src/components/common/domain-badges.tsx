@@ -23,24 +23,22 @@ export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
 };
 
 /**
- * Persian labels for the six handover items (Rust `Documents` flags) the
+ * Persian labels for the five handover items (Rust `Documents` flags) the
  * seller hands over to the buyer with the vehicle.
  */
 export const DOCUMENT_ITEM_LABELS: Record<keyof DocumentItems, string> = {
-  documents: "مدارک",
-  green_card: "کارت سبز",
-  company_document: "سند شرکت",
-  vehicle_card: "کارت خودرو",
+  vehicle_registration_document: "برگ سبز",
+  manufacturer_certificate: "برگ کمپانی",
+  vehicle_identification_card: "کارت خودرو",
   fuel_card: "کارت سوخت",
-  spare_key: "کلید یدک",
+  spare_key: "سوئیچ یدک",
 };
 
 /** Stable display order of the handover items. */
 export const DOCUMENT_ITEM_ORDER = [
-  "documents",
-  "green_card",
-  "company_document",
-  "vehicle_card",
+  "vehicle_registration_document",
+  "manufacturer_certificate",
+  "vehicle_identification_card",
   "fuel_card",
   "spare_key",
 ] as const satisfies ReadonlyArray<keyof DocumentItems>;
