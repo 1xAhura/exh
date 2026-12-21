@@ -35,7 +35,7 @@ export const INVENTORY_STATUS_LABELS: Record<InventoryStatus, string> = {
 };
 
 /**
- * Persian labels for the five handover items (Rust `Documents` flags) the
+ * Persian labels for the seven handover items (Rust `Documents` flags) the
  * seller hands over to the buyer with the vehicle.
  */
 export const DOCUMENT_ITEM_LABELS: Record<keyof DocumentItems, string> = {
@@ -44,6 +44,8 @@ export const DOCUMENT_ITEM_LABELS: Record<keyof DocumentItems, string> = {
   vehicle_identification_card: "کارت خودرو",
   fuel_card: "کارت سوخت",
   spare_key: "سوئیچ یدک",
+  technical_inspection_certificate: "برگ معاینه فنی",
+  vehicle_insurance_document: "برگ بیمه ماشین",
 };
 
 /** Stable display order of the handover items. */
@@ -51,6 +53,8 @@ export const DOCUMENT_ITEM_ORDER = [
   "vehicle_registration_document",
   "manufacturer_certificate",
   "vehicle_identification_card",
+  "technical_inspection_certificate",
+  "vehicle_insurance_document",
   "fuel_card",
   "spare_key",
 ] as const satisfies ReadonlyArray<keyof DocumentItems>;

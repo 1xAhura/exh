@@ -228,7 +228,7 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 /**
- * The five handover items (backend Documents) with their delivery status.
+ * The seven handover items (backend Documents) with their delivery status.
  * Toggling an item sends the full Documents payload through update_documents
  * — the backend replaces the stored record — and the contract query is
  * refetched so what is shown is always the stored state.
