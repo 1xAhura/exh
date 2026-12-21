@@ -183,6 +183,8 @@ pub struct Documents {
     pub vehicle_identification_card: bool,
     pub fuel_card: bool,
     pub spare_key: bool,
+    pub technical_inspection_certificate: bool,
+    pub vehicle_insurance_document: bool,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
