@@ -76,7 +76,7 @@ export function PaymentDraftDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={title} description="مبلغ هر پرداخت مستقل ثبت می‌شود و جمع آن‌ها در قرارداد لحاظ می‌گردد." size="md">
+      <DialogContent title={title} description="هر پرداخت جداگانه ثبت و به جمع پرداخت‌های قرارداد افزوده می‌شود." size="md">
         <div className="space-y-4">
           <Field label="روش پرداخت" required error={undefined}>
             <div className="grid grid-cols-3 gap-2">

@@ -16,13 +16,15 @@ import { CarPicker, PersonPicker } from "./pickers";
 import { computeTotals } from "./contract-financials";
 import { PaymentDraftDialog } from "@/features/payments/payment-draft-dialog";
 import { draftMethod, draftPaidAt, fromPayment, toCreatePayment, type PaymentDraft } from "@/features/payments/payment-draft";
-import { createPayment, getPaymentDetail } from "@/services/tauri/payments.service";
+import { addContractPayment, getPaymentDetail } from "@/services/tauri/payments.service";
 import { useCar, useCars, useUpdateCarInventoryStatus, useUpdateCarOwnership } from "@/hooks/use-cars";
 import { usePeople, usePerson } from "@/hooks/use-people";
 import { useContracts, useCreateContract } from "@/hooks/use-contracts";
 import { usePayments } from "@/hooks/use-payments";
 import { useSessionStore } from "@/stores/session-store";
 import { toastError, toastSuccess } from "@/stores/toast-store";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query-client";
 import { formatRial, toPersianDigits } from "@/utils/format";
 import { normalizeDecimal } from "@/utils/validation";
 import { paymentState } from "@/utils/payment-state";
@@ -40,9 +42,12 @@ interface StagedPayment {
 
 /**
  * Contract creation wizard: four focused steps instead of one long form.
- * On submit, staged payments are created first (create_payment), then the
- * contract references their ids (create_contract). If a payment was already
- * created in a failed attempt, its id is reused so retries never duplicate.
+ * On submit the contract is created first (create_contract), then every
+ * staged payment is created already attached to it (add_contract_payment) —
+ * a payment never exists without a contract. Payments already registered
+ * elsewhere (attachable orphans) ride along in the create_contract payload.
+ * Ids recorded in previous submit attempts are reused so retries never
+ * duplicate a payment or the contract.
  * Right after create_contract, the traded car is classified (Owned vs
  * Consigned per the ownership toggle) and marked Sold, and each CarExchange
  * trade-in follows the same classification — unless it is already a
@@ -51,6 +56,7 @@ interface StagedPayment {
  */
 export function NewContractPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   // Navigation happens in submit() after the car side effects complete —
   // not in the mutation's onSuccess — so the sold car is fully updated first.
   const createContract = useCreateContract();
@@ -87,6 +93,8 @@ export function NewContractPage() {
   const [stepError, setStepError] = useState<string | null>(null);
   /** Maps staged payment uid -> backend id across submit retries. */
   const createdIdsRef = useRef<Map<string, number>>(new Map());
+  /** Contract id created by this wizard instance (null until create_contract succeeds). */
+  const createdContractIdRef = useRef<number | null>(null);
 
   /** Backend directories for the pickers (list_people / list_cars). */
   usePeople();
@@ -195,44 +203,60 @@ export function NewContractPage() {
     }
     setStepError(null);
     try {
-      // 1) Ensure every staged payment exists in the backend; reuse ids from
-      //    previous attempts to avoid duplicates.
-      const paymentIds: number[] = [];
-      for (const item of staged) {
-        let id = createdIdsRef.current.get(item.draft.uid) ?? item.backendId;
-        if (id === undefined) {
-          const payload = toCreatePayment(item.draft);
-          id = await createPayment(payload);
-          createdIdsRef.current.set(item.draft.uid, id);
-          addPayment({ id, ...payload });
-        }
-        paymentIds.push(id);
+      // 1) Create the contract first — payments only exist attached to a
+      //    contract, so nothing is registered before it. Payments already
+      //    registered elsewhere (attachable orphans) ride along in the
+      //    create_contract payload; their ids never go through creation.
+      //    On a retry after a later step failed, this step is skipped so the
+      //    contract is never duplicated.
+      let contractId = createdContractIdRef.current;
+      if (contractId === null) {
+        const attachedIds = staged
+          .map((item) => item.backendId)
+          .filter((id): id is number => id !== undefined);
+        const payload: CreateContract = {
+          buyer_id: buyerId as number,
+          seller_id: sellerId as number,
+          car_id: carId as number,
+          date: date as string,
+          price: Number(price),
+          commission_percent:
+            commission.trim() === "" ? null : Number(normalizeDecimal(commission)),
+          payments: attachedIds,
+          status,
+          delivery_date: deliveryDate,
+          delivery_time: deliveryTime,
+          withdrawal_penalty: withdrawalPenalty === "" ? null : Number(withdrawalPenalty),
+          document_transfer_deadline_days: deadlineDays === "" ? null : Number(deadlineDays),
+          documents: { id: nextContractId, ...handover },
+        };
+        contractId = await createContract.mutateAsync(payload);
+        createdContractIdRef.current = contractId;
       }
 
-      // 2) Create the contract referencing those payment ids. The handover
-      //    documents travel with the contract; their id mirrors the contract
-      //    id so update_documents can address them later.
-      const payload: CreateContract = {
-        buyer_id: buyerId as number,
-        seller_id: sellerId as number,
-        car_id: carId as number,
-        date: date as string,
-        price: Number(price),
-        commission_percent:
-          commission.trim() === "" ? null : Number(normalizeDecimal(commission)),
-        payments: paymentIds,
-        status,
-        delivery_date: deliveryDate,
-        delivery_time: deliveryTime,
-        withdrawal_penalty: withdrawalPenalty === "" ? null : Number(withdrawalPenalty),
-        document_transfer_deadline_days: deadlineDays === "" ? null : Number(deadlineDays),
-        documents: { id: nextContractId, ...handover },
-      };
+      // 2) Create each staged payment already attached to the contract
+      //    (add_contract_payment). Ids recorded on previous attempts are
+      //    reused so retries never duplicate a payment.
+      for (const item of staged) {
+        if (item.backendId !== undefined) continue;
+        if (createdIdsRef.current.has(item.draft.uid)) continue;
+        const payment = toCreatePayment(item.draft);
+        const id = await addContractPayment(contractId, payment);
+        createdIdsRef.current.set(item.draft.uid, id);
+        addPayment({ id, ...payment });
+      }
+
+      // The payments were created after create_contract's own cache
+      // invalidation ran, so refresh the payments list and this contract
+      // once more — every page, including the one navigated to, shows the
+      // final state immediately.
+      queryClient.invalidateQueries({ queryKey: queryKeys.payments });
+      queryClient.invalidateQueries({ queryKey: queryKeys.contract(contractId) });
+
       // 3) Classify the vehicle (Owned vs Consigned) and mark it sold —
       //    create_contract does not touch the car record, so the dedicated
       //    car commands run right after it. Every mutation invalidates the
       //    car queries, so all pages reflect the new state immediately.
-      const newContractId = await createContract.mutateAsync(payload);
       try {
         await updateCarOwnershipM.mutateAsync({
           id: carId as number,
@@ -267,9 +291,9 @@ export function NewContractPage() {
         // The car mutations surface their own error toasts; the contract
         // itself is stored, so continue to its detail page.
       }
-      navigate(`/contracts/${newContractId}`);
+      navigate(`/contracts/${contractId}`);
     } catch (error) {
-      toastError("ثبت پرداخت‌ها ناموفق بود", (error as Error).message);
+      toastError("ثبت قرارداد ناموفق بود", (error as Error).message);
     }
   }
 
@@ -315,9 +339,11 @@ export function NewContractPage() {
   }, [allPayments, staged]);
 
   /**
-   * Attaches an already-registered payment: its id is used as-is for the
-   * contract (no second create_payment). Attachment is verified through
-   * get_payment_detail so a payment bound to another contract is rejected.
+   * Attaches an already-registered payment (e.g. a legacy record created
+   * before contract-bound registration): its id rides along in the
+   * create_contract payments list, never created a second time. Attachment
+   * is verified through get_payment_detail so a payment bound to another
+   * contract is rejected.
    */
   async function attachExisting(payment: Payment) {
     try {
@@ -340,7 +366,7 @@ export function NewContractPage() {
     <>
       <PageHeader
         title="ثبت قرارداد جدید"
-        description="قرارداد در چهار گام ثبت می‌شود؛ پرداخت‌ها پیش از قرارداد در هسته برنامه ثبت و شناسه آن‌ها به قرارداد متصل می‌شود."
+        description="قرارداد در چهار گام ثبت می‌شود؛ قرارداد ابتدا در هسته برنامه ثبت و پرداخت‌های مرحله مالی به‌صورت متصل به همان قرارداد ذخیره می‌شوند."
         actions={<Button variant="secondary" onClick={() => navigate("/contracts")}>بازگشت به فهرست</Button>}
       />
 

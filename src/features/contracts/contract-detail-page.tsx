@@ -1,5 +1,5 @@
-import { ArrowRight, FileText, Info, PackageCheck, Printer, RefreshCw, Trash2, TrendingUp } from "lucide-react";
-import { useState } from "react";
+import { ArrowRight, FileText, Info, PackageCheck, Plus, Printer, RefreshCw, Trash2, TrendingUp } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { ContractStatusBadge, DOCUMENT_ITEM_LABELS, DOCUMENT_ITEM_ORDER, PaymentMethodBadge, PaymentStateBadge } from "@/components/common/domain-badges";
@@ -13,21 +13,26 @@ import { Spinner } from "@/components/ui/spinner";
 import { Table, TBody, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { ErrorState } from "@/components/ui/states";
 import { ContractDocument } from "./contract-document";
+import { computeTotals } from "./contract-financials";
 import { useCar } from "@/hooks/use-cars";
 import { useContract, useContractProfit, useDeleteContract, useUpdateContractStatus, useUpdateDocuments } from "@/hooks/use-contracts";
 import { usePerson } from "@/hooks/use-people";
-import { usePaymentFromList } from "@/hooks/use-payments";
+import { useAddContractPayment, usePaymentFromList, usePayments } from "@/hooks/use-payments";
+import { PaymentDraftDialog } from "@/features/payments/payment-draft-dialog";
+import { toCreatePayment } from "@/features/payments/payment-draft";
 import { formatTime, toPersianDigits } from "@/utils/format";
 import { cn } from "@/utils/cn";
 import { checkNumberOf } from "@/utils/payment-state";
-import type { Documents, ProfitReport } from "@/types/domain";
+import type { Documents, Payment, ProfitReport } from "@/types/domain";
 
 /**
  * Contract detail: composed from get_contract + get_person(s) + get_car, the
  * exact read commands the backend provides. Connected payments are looked up
  * inside the loaded payments list (list_payments); unknown payment ids are
- * shown as ids only, never fabricated. The profit breakdown is the backend's
- * get_contract_profit report — never recomputed here.
+ * shown as ids only, never fabricated. New payments are registered through
+ * add_contract_payment with this contract's id — the form is prefilled with
+ * nothing to pick, the association is automatic. The profit breakdown is the
+ * backend's get_contract_profit report — never recomputed here.
  */
 export function ContractDetailPage() {
   const params = useParams();
@@ -43,8 +48,19 @@ export function ContractDetailPage() {
   const { data: buyer } = usePerson(contract?.buyer_id ?? null);
   const { data: car } = useCar(contract?.car_id ?? null);
 
+  const addPayment = useAddContractPayment();
+  const { data: allPayments } = usePayments();
+  const [draftOpen, setDraftOpen] = useState(false);
   const [docOpen, setDocOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+
+  /** Connected payment records resolved from the loaded list (null while loading). */
+  const connectedPayments = useMemo<Payment[] | null>(() => {
+    if (!contract || !allPayments) return null;
+    return contract.payments
+      .map((id) => allPayments.find((payment) => payment.id === id))
+      .filter((payment): payment is Payment => payment !== undefined);
+  }, [contract, allPayments]);
 
   if (isPending) {
     return (
@@ -164,9 +180,15 @@ export function ContractDetailPage() {
         </Card>
 
         <Card className="lg:col-span-3">
-          <CardHeader><CardTitle>پرداخت‌های متصل به قرارداد</CardTitle></CardHeader>
+          <CardHeader>
+            <CardTitle>پرداخت‌های متصل به قرارداد</CardTitle>
+            <Button size="sm" onClick={() => setDraftOpen(true)}>
+              <Plus size={15} />
+              ثبت پرداخت
+            </Button>
+          </CardHeader>
           <CardBody>
-            <PaymentSection paymentIds={contract.payments} />
+            <PaymentSection price={contract.price} paymentIds={contract.payments} resolved={connectedPayments} />
           </CardBody>
         </Card>
       </div>
@@ -174,6 +196,19 @@ export function ContractDetailPage() {
       <HandoverCard documents={contract.documents} />
 
       <ProfitCard contractId={contract.id} />
+
+      <PaymentDraftDialog
+        open={draftOpen}
+        onOpenChange={setDraftOpen}
+        title="ثبت پرداخت قرارداد"
+        submitLabel="ثبت پرداخت"
+        onSubmit={(draft) =>
+          addPayment.mutate(
+            { contractId: contract.id, payment: toCreatePayment(draft) },
+            { onSuccess: () => setDraftOpen(false) },
+          )
+        }
+      />
 
       <ConfirmDialog
         open={deleteOpen}
@@ -356,33 +391,73 @@ function ProfitRows({ report }: { report: ProfitReport }) {
   );
 }
 
-function PaymentSection({ paymentIds }: { paymentIds: number[] }) {
-  if (paymentIds.length === 0) {
-    return (
-      <p className="rounded-lg bg-surface-2 px-3.5 py-3 text-[13px] leading-6 text-ink-3">
-        برای این قرارداد پرداختی ثبت نشده است. پرداخت‌های جدید را می‌توانید از بخش «پرداخت‌ها» ثبت کنید.
-      </p>
-    );
-  }
+/**
+ * Payments connected to the contract, with the money totals derived by the
+ * shared contract-financials math (collected / pending / remaining). New
+ * payments are added through add_contract_payment; once registered, the
+ * contract query is refetched and these totals refresh immediately.
+ */
+function PaymentSection({
+  price,
+  paymentIds,
+  resolved,
+}: {
+  price: number;
+  paymentIds: number[];
+  resolved: Payment[] | null;
+}) {
+  const totals = resolved ? computeTotals(price, resolved) : null;
+
   return (
-    <TableWrap>
-      <Table>
-        <THead>
-          <TR>
-            <TH>شناسه پرداخت</TH>
-            <TH>روش</TH>
-            <TH>مبلغ</TH>
-            <TH>وضعیت</TH>
-            <TH>تاریخ وصول</TH>
-          </TR>
-        </THead>
-        <TBody>
-          {paymentIds.map((id) => (
-            <PaymentRow key={id} id={id} />
-          ))}
-        </TBody>
-      </Table>
-    </TableWrap>
+    <div className="space-y-3">
+      {totals && (
+        <div className="grid gap-2 sm:grid-cols-3">
+          <div className="rounded-lg bg-surface-2 px-3.5 py-2.5">
+            <p className="text-xs text-ink-3">مبلغ وصول‌شده</p>
+            <p className="mt-1 text-sm font-bold text-success">
+              <MoneyText amount={totals.collected} />
+            </p>
+          </div>
+          <div className="rounded-lg bg-surface-2 px-3.5 py-2.5">
+            <p className="text-xs text-ink-3">مبلغ در انتظار وصول</p>
+            <p className="mt-1 text-sm font-bold text-info">
+              <MoneyText amount={totals.pending} />
+            </p>
+          </div>
+          <div className="rounded-lg bg-surface-2 px-3.5 py-2.5">
+            <p className="text-xs text-ink-3">باقی‌مانده قرارداد</p>
+            <p className={cn("mt-1 text-sm font-bold", totals.overpaid ? "text-danger" : "text-ink")}>
+              <MoneyText amount={totals.remaining} />
+              {totals.overpaid && <span className="ms-1 text-xs font-normal">مبلغ بیش از قرارداد</span>}
+            </p>
+          </div>
+        </div>
+      )}
+      {paymentIds.length === 0 ? (
+        <p className="rounded-lg bg-surface-2 px-3.5 py-3 text-[13px] leading-6 text-ink-3">
+          برای این قرارداد هنوز پرداختی ثبت نشده است؛ با دکمه «ثبت پرداخت» اولین پرداخت را به همین قرارداد اضافه کنید.
+        </p>
+      ) : (
+        <TableWrap>
+          <Table>
+            <THead>
+              <TR>
+                <TH>شناسه پرداخت</TH>
+                <TH>روش</TH>
+                <TH>مبلغ</TH>
+                <TH>وضعیت</TH>
+                <TH>تاریخ وصول</TH>
+              </TR>
+            </THead>
+            <TBody>
+              {paymentIds.map((id) => (
+                <PaymentRow key={id} id={id} />
+              ))}
+            </TBody>
+          </Table>
+        </TableWrap>
+      )}
+    </div>
   );
 }
 

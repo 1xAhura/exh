@@ -1,6 +1,6 @@
 /**
  * Payment commands — mirrors the payment commands in lib.rs:
- * `list_payments`, `create_payment`, `update_check_status`,
+ * `list_payments`, `add_contract_payment`, `update_check_status`,
  * `delete_payment`, `get_payment_detail`.
  */
 
@@ -11,8 +11,13 @@ export function listPayments(): Promise<Payment[]> {
   return invoke<Payment[]>("list_payments", {});
 }
 
-export function createPayment(payment: CreatePayment): Promise<number> {
-  return invoke<number>("create_payment", { payment });
+/**
+ * Creates a payment already attached to an existing contract
+ * (add_contract_payment). The backend rejects the command when the contract
+ * does not exist — a payment never exists without a contract.
+ */
+export function addContractPayment(contractId: number, payment: CreatePayment): Promise<number> {
+  return invoke<number>("add_contract_payment", { contractId, payment });
 }
 
 /**

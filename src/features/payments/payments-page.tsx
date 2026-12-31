@@ -1,4 +1,4 @@
-import { Eye, Plus, Trash2, Wallet } from "lucide-react";
+import { Eye, Trash2, Wallet } from "lucide-react";
 import { useMemo, useState } from "react";
 import { PaymentMethodBadge, PaymentStatusBadge } from "@/components/common/domain-badges";
 import { BackendDate, Identifier, MoneyText } from "@/components/common/value-text";
@@ -10,10 +10,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Table, TableSkeleton, TBody, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { PaymentDetailDialog } from "./payment-detail-dialog";
-import { PaymentDraftDialog } from "./payment-draft-dialog";
-import { toCreatePayment } from "./payment-draft";
 import {
-  useCreatePayment,
   useDeletePayment,
   usePayments,
   useUpdateCheckStatus,
@@ -33,19 +30,18 @@ const METHOD_FILTER_LABELS: Record<MethodFilter, string> = {
 };
 
 /**
- * Payments directory — backed by list_payments. Create through the draft
- * dialog, settle/cancel checks through update_check_status, inspect through
- * get_payment_detail and remove through delete_payment (the backend also
- * detaches a deleted payment from its contract). Status and check actions
- * apply to checks only; other methods are collected once a paid_at date
- * is recorded.
+ * Payments directory — backed by list_payments. Payments are created only
+ * as part of a contract (new-contract wizard or the contract details page);
+ * this page settles/cancels checks through update_check_status, inspects
+ * through get_payment_detail and removes through delete_payment (the
+ * backend also detaches a deleted payment from its contract). Status and
+ * check actions apply to checks only; other methods are collected once a
+ * paid_at date is recorded.
  */
 export function PaymentsPage() {
   const { data, isPending, error, refetch } = usePayments();
   const updateStatus = useUpdateCheckStatus();
-  const createPayment = useCreatePayment();
   const deletePayment = useDeletePayment();
-  const [draftOpen, setDraftOpen] = useState(false);
   const [detailPayment, setDetailPayment] = useState<Payment | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Payment | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Payment | null>(null);
@@ -74,13 +70,7 @@ export function PaymentsPage() {
     <>
       <PageHeader
         title="پرداخت‌ها"
-        description="فهرست کامل پرداخت‌ها؛ نقدی، چک و معاوضه، با پیگیری وضعیت چک‌ها."
-        actions={
-          <Button onClick={() => setDraftOpen(true)}>
-            <Plus size={16} />
-            ثبت پرداخت
-          </Button>
-        }
+        description="فهرست کامل پرداخت‌ها؛ نقدی، چک و معاوضه، با پیگیری وضعیت چک‌ها. پرداخت جدید از صفحه جزئیات هر قرارداد ثبت می‌شود."
       />
 
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
@@ -139,8 +129,7 @@ export function PaymentsPage() {
           <EmptyState
             icon={Wallet}
             title="هنوز پرداختی ثبت نشده است"
-            description="پرداخت‌ها را می‌توانید مستقیم ثبت کنید یا هنگام ثبت قرارداد به آن‌ها افزود."
-            action={<Button onClick={() => setDraftOpen(true)}><Plus size={16} />ثبت پرداخت</Button>}
+            description="پرداخت‌ها هنگام ثبت قرارداد یا از صفحه جزئیات همان قرارداد ثبت می‌شوند."
           />
         ) : filtered.length === 0 ? (
           <EmptyState icon={Wallet} title="پرداختی با این روش ثبت نشده است" description="فیلتر روش پرداخت را تغییر دهید." />
@@ -245,18 +234,6 @@ export function PaymentsPage() {
           </TableWrap>
         )}
       </Card>
-
-      <PaymentDraftDialog
-        open={draftOpen}
-        onOpenChange={setDraftOpen}
-        title="ثبت پرداخت"
-        submitLabel="ثبت پرداخت"
-        onSubmit={(draft) =>
-          createPayment.mutate(toCreatePayment(draft), {
-            onSuccess: () => setDraftOpen(false),
-          })
-        }
-      />
 
       <PaymentDetailDialog
         payment={detailPayment}

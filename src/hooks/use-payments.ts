@@ -1,12 +1,13 @@
 /**
  * Data hooks for payments. The backend (list_payments) is the source of
  * truth for the directory; get_payment_detail adds the owning-contract
- * summary for any payment.
+ * summary for any payment. Payments are created only through
+ * add_contract_payment — always attached to an existing contract.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  createPayment,
+  addContractPayment,
   updateCheckStatus,
   deletePayment,
   getPaymentDetail,
@@ -42,17 +43,19 @@ export function usePaymentFromList(id: number | null): Payment | undefined {
 }
 
 /**
- * Creates a payment. The payments list query is invalidated so directories
- * and pickers pick the record up immediately.
+ * Creates a payment attached to an existing contract (add_contract_payment).
+ * The payments list and the contract detail are invalidated so the updated
+ * totals and payment tables show the new payment immediately.
  */
-export function useCreatePayment(onCreated?: (paymentId: number) => void) {
+export function useAddContractPayment() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (payment: CreatePayment) => createPayment(payment),
-    onSuccess: (id) => {
+    mutationFn: ({ contractId, payment }: { contractId: number; payment: CreatePayment }) =>
+      addContractPayment(contractId, payment),
+    onSuccess: (id, { contractId }) => {
       qc.invalidateQueries({ queryKey: queryKeys.payments });
+      qc.invalidateQueries({ queryKey: queryKeys.contract(contractId) });
       toastSuccess("پرداخت ثبت شد", `شناسه پرداخت: ${id}`);
-      onCreated?.(id);
     },
     onError: (error: Error) => {
       toastError("ثبت پرداخت ناموفق بود", error.message);

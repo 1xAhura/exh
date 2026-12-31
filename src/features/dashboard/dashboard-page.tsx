@@ -197,10 +197,9 @@ export function DashboardPage() {
         </Card>
       </div>
 
-      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3">
         <QuickAction icon={Users} label="افزودن شخص" onClick={() => navigate("/people")} />
         <QuickAction icon={CarFront} label="ثبت خودرو" onClick={() => navigate("/vehicles")} />
-        <QuickAction icon={Wallet} label="ثبت پرداخت" onClick={() => navigate("/payments")} />
         <QuickAction icon={FileText} label="ثبت قرارداد" onClick={() => navigate("/contracts/new")} primary />
       </div>
 
