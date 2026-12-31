@@ -482,6 +482,28 @@ impl AppState {
         Ok(next_id)
     }
 
+    fn add_contract_payment(
+        &mut self,
+        contract_id: u32,
+        new_payment: CreatePayment,
+    ) -> Result<u32, String> {
+        if self.get_contract(contract_id).is_none() {
+            return Err(format!("contract #{} not found", contract_id));
+        }
+
+        let payment_id = self.create_payment(new_payment)?;
+
+        if let Some(contract) = self
+            .contracts
+            .iter_mut()
+            .find(|contract| contract.id == contract_id)
+        {
+            contract.payments.push(payment_id);
+        }
+
+        Ok(payment_id)
+    }
+
     fn create_operating_expense(
         &mut self,
         new_expense: CreateOperatingExpense,
@@ -1047,12 +1069,13 @@ fn create_contract(
 }
 
 #[tauri::command]
-fn create_payment(
+fn add_contract_payment(
     state: tauri::State<Mutex<AppState>>,
+    contract_id: u32,
     payment: CreatePayment,
 ) -> Result<u32, String> {
     let mut db = state.lock().map_err(|e| e.to_string())?;
-    let id = db.create_payment(payment)?;
+    let id = db.add_contract_payment(contract_id, payment)?;
     db.save()?;
     Ok(id)
 }
@@ -1171,7 +1194,7 @@ pub fn run() {
             update_car_inventory_status,
             create_person,
             create_car,
-            create_payment,
+            add_contract_payment,
             create_contract,
             create_operating_expense,
             get_person,
