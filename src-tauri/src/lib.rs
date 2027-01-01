@@ -60,6 +60,17 @@ pub struct CarSummary {
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct InventoryCarSummary {
+    pub id: u32,
+    pub vehicle_type: Option<String>,
+    pub production_year: Option<String>,
+    pub color: Option<String>,
+    pub license_plate: Option<String>,
+    pub purchase_price: Option<u64>,
+    pub ownership: CarOwnership,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct CreateCar {
     pub vehicle_type: Option<String>,
     pub police_registration_number: Option<String>,
@@ -883,6 +894,22 @@ impl AppState {
             .cloned()
             .collect()
     }
+
+    fn get_inventory_cars(&self) -> Vec<InventoryCarSummary> {
+        self.cars
+            .iter()
+            .filter(|car| car.inventory_status == InventoryStatus::InStock)
+            .map(|car| InventoryCarSummary {
+                id: car.id,
+                vehicle_type: car.vehicle_type.clone(),
+                production_year: car.production_year.clone(),
+                color: car.color.clone(),
+                license_plate: car.license_plate.clone(),
+                purchase_price: car.purchase_price,
+                ownership: car.ownership,
+            })
+            .collect()
+    }
 }
 
 #[tauri::command]
@@ -1159,6 +1186,14 @@ fn get_owned_cars(state: tauri::State<Mutex<AppState>>) -> Result<Vec<Car>, Stri
 }
 
 #[tauri::command]
+fn get_inventory_cars(
+    state: tauri::State<Mutex<AppState>>,
+) -> Result<Vec<InventoryCarSummary>, String> {
+    let db = state.lock().map_err(|e| e.to_string())?;
+    Ok(db.get_inventory_cars())
+}
+
+#[tauri::command]
 fn save_state(state: tauri::State<Mutex<AppState>>) -> Result<String, String> {
     let db = state.lock().map_err(|e| e.to_string())?;
     db.save()?;
@@ -1205,6 +1240,7 @@ pub fn run() {
             get_contract_profit,
             get_dealership_profit_summary,
             get_owned_cars,
+            get_inventory_cars,
             save_state
         ])
         .run(tauri::generate_context!())
