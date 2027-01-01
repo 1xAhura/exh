@@ -5,7 +5,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
-import { createCar, getCar, updateCar, deleteCar, listCars, updateCarOwnership, updateCarInventoryStatus, getOwnedCars } from "@/services/tauri/cars.service";
+import { createCar, getCar, updateCar, deleteCar, listCars, updateCarOwnership, updateCarInventoryStatus, getOwnedCars, getInventoryCars } from "@/services/tauri/cars.service";
 import type { Car, CarOwnership, CreateCar, InventoryStatus } from "@/types/domain";
 import { queryKeys } from "@/lib/query-client";
 import { sessionCars, useSessionStore } from "@/stores/session-store";
@@ -28,6 +28,17 @@ export function useOwnedCars() {
   return useQuery({
     queryKey: queryKeys.ownedCars,
     queryFn: getOwnedCars,
+  });
+}
+
+/**
+ * Inventory report source (get_inventory_cars): every car that is still
+ * InStock, whatever its ownership — the current sale inventory.
+ */
+export function useInventoryCars() {
+  return useQuery({
+    queryKey: queryKeys.inventoryCars,
+    queryFn: getInventoryCars,
   });
 }
 
@@ -71,6 +82,7 @@ export function useCreateCar(onCreated?: (carId: number) => void) {
         toastError("خودرو ثبت شد اما بازخوانی اطلاعات ناموفق بود", `شناسه: ${id}`);
       }
       qc.invalidateQueries({ queryKey: queryKeys.cars });
+      qc.invalidateQueries({ queryKey: queryKeys.inventoryCars });
       qc.invalidateQueries({ queryKey: queryKeys.contracts });
       toastSuccess("خودرو جدید ثبت شد", `شناسه خودرو: ${id}`);
       onCreated?.(id);
@@ -90,6 +102,7 @@ export function useUpdateCar(onSaved?: () => void) {
     onSuccess: (_data, car) => {
       addCar(car);
       qc.invalidateQueries({ queryKey: queryKeys.cars });
+      qc.invalidateQueries({ queryKey: queryKeys.inventoryCars });
       qc.invalidateQueries({ queryKey: queryKeys.car(car.id) });
       // The car's purchase price feeds every contract's profit report —
       // drop the cached reports so contract pages show the latest values.
@@ -112,6 +125,7 @@ export function useDeleteCar(onDeleted?: () => void) {
     onSuccess: (_data, id) => {
       qc.removeQueries({ queryKey: queryKeys.car(id) });
       qc.invalidateQueries({ queryKey: queryKeys.cars });
+      qc.invalidateQueries({ queryKey: queryKeys.inventoryCars });
       // Contracts referencing the deleted car now compute differently.
       qc.invalidateQueries({ queryKey: queryKeys.contractProfitPrefix });
       qc.invalidateQueries({ queryKey: queryKeys.profitSummary });
@@ -139,6 +153,7 @@ export function useUpdateCarOwnership() {
       qc.invalidateQueries({ queryKey: queryKeys.cars });
       qc.invalidateQueries({ queryKey: queryKeys.car(id) });
       qc.invalidateQueries({ queryKey: queryKeys.ownedCars });
+      qc.invalidateQueries({ queryKey: queryKeys.inventoryCars });
       toastSuccess("مالکیت خودرو به‌روزرسانی شد", `شناسه خودرو: ${id}`);
     },
     onError: (error: Error) => {
@@ -161,6 +176,7 @@ export function useUpdateCarInventoryStatus() {
       qc.invalidateQueries({ queryKey: queryKeys.cars });
       qc.invalidateQueries({ queryKey: queryKeys.car(id) });
       qc.invalidateQueries({ queryKey: queryKeys.ownedCars });
+      qc.invalidateQueries({ queryKey: queryKeys.inventoryCars });
       toastSuccess("وضعیت موجودی خودرو به‌روزرسانی شد", `شناسه خودرو: ${id}`);
     },
     onError: (error: Error) => {

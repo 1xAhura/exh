@@ -6,6 +6,8 @@ const SECTION_TITLES: Array<[string, string]> = [
   ["/contracts/new", "ثبت قرارداد جدید"],
   ["/contracts", "قراردادها"],
   ["/payments", "پرداخت‌ها"],
+  ["/reports/inventory", "گزارش موجودی نمایشگاه"],
+  ["/reports/expenses", "گزارش هزینه‌های جاری"],
   ["/people", "اشخاص"],
   ["/vehicles", "خودروها"],
   ["/", "داشبورد"],

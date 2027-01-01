@@ -186,4 +186,37 @@
     border: none !important;
     animation: none !important;
   }
+
+  /* Print goes to white paper whatever theme is active: resolve every token
+     against the light palette so dark mode cannot print light-gray text on
+     white. Light-mode values are identical, so light printing is unchanged. */
+  :root,
+  .dark {
+    color-scheme: light;
+    --bg: #f5f6f8;
+    --surface: #ffffff;
+    --surface-2: #f0f2f5;
+    --line: #e6e8ed;
+    --line-strong: #d7dae2;
+    --ink: #1a1c22;
+    --ink-2: #4d5361;
+    --ink-3: #8a8f9c;
+    --brand: #4f46e5;
+    --brand-hover: #4338ca;
+    --brand-soft: #eef0fe;
+    --brand-soft-line: #d9ddfc;
+    --brand-on-soft: #3d3ac6;
+    --on-brand: #ffffff;
+    --brand-ring: rgba(79, 70, 229, 0.22);
+    --success: #15803d;
+    --success-soft: #e7f5ec;
+    --warning: #b45309;
+    --warning-soft: #fdf3e1;
+    --danger: #dc2626;
+    --danger-soft: #fdecec;
+    --info: #2563eb;
+    --info-soft: #eaf1fe;
+    --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.05);
+    --shadow-pop: 0 10px 32px -8px rgba(16, 24, 40, 0.18), 0 2px 8px -2px rgba(16, 24, 40, 0.1);
+  }
 }

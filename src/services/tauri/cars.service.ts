@@ -1,10 +1,11 @@
 /**
  * Car commands — mirrors the car commands in lib.rs:
  * `list_cars`, `create_car`, `update_car`, `delete_car`, `get_car`,
- * `update_car_ownership`, `update_car_inventory_status`, `get_owned_cars`.
+ * `update_car_ownership`, `update_car_inventory_status`, `get_owned_cars`,
+ * `get_inventory_cars`.
  */
 
-import type { Car, CarOwnership, CarSummary, CreateCar, InventoryStatus } from "@/types/domain";
+import type { Car, CarOwnership, CarSummary, CreateCar, InventoryCarSummary, InventoryStatus } from "@/types/domain";
 import { invoke } from "./invoke";
 
 export function listCars(): Promise<CarSummary[]> {
@@ -41,4 +42,10 @@ export function updateCarInventoryStatus(id: number, inventoryStatus: InventoryS
 /** Full records of dealership assets — Owned cars that are still InStock (get_owned_cars). */
 export function getOwnedCars(): Promise<Car[]> {
   return invoke<Car[]>("get_owned_cars");
+}
+
+/** Summary records of the current sale inventory — every car still InStock,
+ *  Owned and Consigned alike, with its purchase price (get_inventory_cars). */
+export function getInventoryCars(): Promise<InventoryCarSummary[]> {
+  return invoke<InventoryCarSummary[]>("get_inventory_cars");
 }

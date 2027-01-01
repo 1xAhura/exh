@@ -201,6 +201,18 @@ export interface CarSummary {
   inventory_status: InventoryStatus;
 }
 
+/** Exact mirror of the Rust `InventoryCarSummary` struct (get_inventory_cars response). */
+export interface InventoryCarSummary {
+  id: number;
+  vehicle_type: string | null;
+  production_year: string | null;
+  color: string | null;
+  license_plate: string | null;
+  /** Initial purchase price in IRR. */
+  purchase_price: number | null;
+  ownership: CarOwnership;
+}
+
 /** Exact mirror of the Rust `PaymentDetail` struct (get_payment_detail response). */
 export interface PaymentDetail {
   amount: number;

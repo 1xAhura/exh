@@ -8,6 +8,8 @@ import { PaymentsPage } from "@/features/payments/payments-page";
 import { OperatingExpensesPage } from "@/features/operating-expenses/operating-expenses-page";
 import { PeoplePage } from "@/features/people/people-page";
 import { VehiclesPage } from "@/features/vehicles/vehicles-page";
+import { InventoryReportPage } from "@/features/reports/inventory-report-page";
+import { ExpensesReportPage } from "@/features/reports/expenses-report-page";
 import { NotFoundPage } from "@/app/not-found-page";
 
 /**
@@ -27,6 +29,8 @@ export function AppRouter() {
           <Route path="expenses" element={<OperatingExpensesPage />} />
           <Route path="people" element={<PeoplePage />} />
           <Route path="vehicles" element={<VehiclesPage />} />
+          <Route path="reports/inventory" element={<InventoryReportPage />} />
+          <Route path="reports/expenses" element={<ExpensesReportPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>
