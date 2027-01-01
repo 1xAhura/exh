@@ -12,6 +12,7 @@ import {
   getContract,
   getContractProfit,
   getDealershipProfitSummary,
+  getReceivedCommissions,
   listContracts,
   updateContractStatus,
   updateDocuments,
@@ -51,6 +52,15 @@ export function useDealershipProfitSummary() {
   return useQuery({
     queryKey: queryKeys.profitSummary,
     queryFn: getDealershipProfitSummary,
+  });
+}
+
+/** Received commissions report source (get_received_commissions): the
+ * commission of every settled contract, computed by the backend. */
+export function useReceivedCommissions() {
+  return useQuery({
+    queryKey: queryKeys.receivedCommissions,
+    queryFn: getReceivedCommissions,
   });
 }
 

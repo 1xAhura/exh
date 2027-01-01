@@ -176,6 +176,15 @@ export function todayJalali(): { jy: number; jm: number; jd: number } {
   return parts;
 }
 
+/** Default report range: the current Jalali month, from its first to its last day. */
+export function currentMonthRange(): { start: string | null; end: string | null } {
+  const today = todayJalali();
+  return {
+    start: jalaliToISO(today.jy, today.jm, 1),
+    end: jalaliToISO(today.jy, today.jm, jalaliMonthLength(today.jy, today.jm)),
+  };
+}
+
 /** Day of week (0 = Saturday ... 6 = Friday) for a Jalali date. */
 export function jalaliWeekday(jy: number, jm: number, jd: number): number {
   const g = toGregorian(jy, jm, jd);

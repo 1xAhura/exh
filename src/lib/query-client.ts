@@ -17,6 +17,10 @@ export const queryClient = new QueryClient({
 
 export const queryKeys = {
   contracts: ["contracts"] as const,
+  /** Received commissions report — derived from settled contracts and
+   *  nested under the contracts key, so every contract, people or car
+   *  invalidation refreshes it. */
+  receivedCommissions: ["contracts", "received-commissions"] as const,
   contract: (id: number) => ["contract", id] as const,
   contractSummary: (id: number) => ["contract-summary", id] as const,
   contractProfit: (id: number) => ["contract-profit", id] as const,

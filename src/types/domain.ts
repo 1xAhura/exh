@@ -248,6 +248,22 @@ export interface DealershipProfitSummary {
   total_profit: number;
 }
 
+/** Exact mirror of the Rust `ReceivedCommissionSummary` struct
+ *  (get_received_commissions response — settled contracts only). */
+export interface ReceivedCommissionSummary {
+  contract_id: number;
+  seller_name: string | null;
+  buyer_name: string | null;
+  vehicle_type: string | null;
+  contract_price: number;
+  /** Commission percent recorded on the contract. */
+  commission_percent: number;
+  /** Backend-computed commission of the contract price. */
+  commission_amount: number;
+  /** Contract date — the commission is received with the settled deal. */
+  date: ISODate;
+}
+
 /** Discriminator tag stored next to a payment staged inside the new-contract wizard. */
 export type StagedMethodTag = "BankTransfer" | "Check" | "CarExchange";
 

@@ -1,4 +1,4 @@
-import { BarChart3, CarFront, FileText, LayoutDashboard, Receipt, Users, Wallet, Warehouse } from "lucide-react";
+import { BarChart3, BadgePercent, CarFront, FileText, LayoutDashboard, Receipt, Users, Wallet, Warehouse } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { cn } from "@/utils/cn";
 
@@ -14,6 +14,7 @@ const items = [
 const reportItems = [
   { to: "/reports/inventory", label: "گزارش موجودی", icon: Warehouse },
   { to: "/reports/expenses", label: "گزارش هزینه‌ها", icon: BarChart3 },
+  { to: "/reports/commissions", label: "گزارش کمیسیون‌ها", icon: BadgePercent },
 ] as const;
 
 export function Sidebar() {

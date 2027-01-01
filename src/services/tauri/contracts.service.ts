@@ -3,7 +3,7 @@
  * `list_contracts`, `create_contract`, `update_contract_status`,
  * `update_documents`, `delete_contract`, `get_contract`,
  * `get_contract_summary`, `get_contract_profit`,
- * `get_dealership_profit_summary`.
+ * `get_dealership_profit_summary`, `get_received_commissions`.
  */
 
 import type {
@@ -14,6 +14,7 @@ import type {
   DealershipProfitSummary,
   Documents,
   ProfitReport,
+  ReceivedCommissionSummary,
 } from "@/types/domain";
 import { invoke } from "./invoke";
 
@@ -41,6 +42,12 @@ export function getContractProfit(id: number): Promise<ProfitReport> {
 /** Profit aggregates over every contract in the backend. */
 export function getDealershipProfitSummary(): Promise<DealershipProfitSummary> {
   return invoke<DealershipProfitSummary>("get_dealership_profit_summary", {});
+}
+
+/** Received commissions report source — the settled contracts' commissions,
+ *  amounts computed by the backend with the shared commission calculation. */
+export function getReceivedCommissions(): Promise<ReceivedCommissionSummary[]> {
+  return invoke<ReceivedCommissionSummary[]>("get_received_commissions");
 }
 
 export function createContract(contract: CreateContract): Promise<number> {

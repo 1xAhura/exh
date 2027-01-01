@@ -10,16 +10,7 @@ import { EmptyState, ErrorState } from "@/components/ui/states";
 import { useOperatingExpenses } from "@/hooks/use-operating-expenses";
 import { formatDate, formatDateLong, formatNumber, formatRial, toPersianDigits } from "@/utils/format";
 import { sumAmounts } from "@/utils/integer";
-import { jalaliMonthLength, jalaliToISO, todayISO, todayJalali } from "@/utils/jalali";
-
-/** Default report range: the current Jalali month, from its first to its last day. */
-function currentMonthRange(): { start: string | null; end: string | null } {
-  const today = todayJalali();
-  return {
-    start: jalaliToISO(today.jy, today.jm, 1),
-    end: jalaliToISO(today.jy, today.jm, jalaliMonthLength(today.jy, today.jm)),
-  };
-}
+import { currentMonthRange, todayISO } from "@/utils/jalali";
 
 /**
  * Operating expenses report — the recorded expenses of a selected date
