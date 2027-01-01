@@ -234,6 +234,21 @@ fn commission_amount(price: u64, percent: f64) -> u64 {
     amount.min(u64::MAX as u128) as u64
 }
 
+/// One received commission for the report — a settled contract's commission
+/// computed with the shared commission_amount calculation, dated by the
+/// contract date.
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct ReceivedCommissionSummary {
+    pub contract_id: u32,
+    pub seller_name: Option<String>,
+    pub buyer_name: Option<String>,
+    pub vehicle_type: Option<String>,
+    pub contract_price: u64,
+    pub commission_percent: f64,
+    pub commission_amount: u64,
+    pub date: NaiveDate,
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct CreateContract {
     pub buyer_id: u32,
@@ -251,7 +266,7 @@ pub struct CreateContract {
     pub documents: Documents,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Copy, Clone)]
+#[derive(serde::Serialize, serde::Deserialize, PartialEq, Copy, Clone)]
 pub enum ContractStatus {
     Paid,
     Unpaid,
@@ -846,6 +861,27 @@ impl AppState {
         })
     }
 
+    fn get_received_commissions(&self) -> Vec<ReceivedCommissionSummary> {
+        self.contracts
+            .iter()
+            .filter(|contract| contract.status == ContractStatus::Paid)
+            .filter_map(|contract| {
+                let percent = contract.commission_percent?;
+                let summary = self.get_contract_summary(contract.id)?;
+                Some(ReceivedCommissionSummary {
+                    contract_id: summary.id,
+                    seller_name: summary.seller_name,
+                    buyer_name: summary.buyer_name,
+                    vehicle_type: summary.vehicle_type,
+                    contract_price: summary.price,
+                    commission_percent: percent,
+                    commission_amount: commission_amount(summary.price, percent),
+                    date: summary.date,
+                })
+            })
+            .collect()
+    }
+
     fn get_contract_summary(&self, id: u32) -> Option<ContractSummary> {
         self.contracts
             .iter()
@@ -1180,6 +1216,14 @@ fn get_dealership_profit_summary(
 }
 
 #[tauri::command]
+fn get_received_commissions(
+    state: tauri::State<Mutex<AppState>>,
+) -> Result<Vec<ReceivedCommissionSummary>, String> {
+    let db = state.lock().map_err(|e| e.to_string())?;
+    Ok(db.get_received_commissions())
+}
+
+#[tauri::command]
 fn get_owned_cars(state: tauri::State<Mutex<AppState>>) -> Result<Vec<Car>, String> {
     let db = state.lock().map_err(|e| e.to_string())?;
     Ok(db.get_owned_cars())
@@ -1239,6 +1283,7 @@ pub fn run() {
             get_contract,
             get_contract_profit,
             get_dealership_profit_summary,
+            get_received_commissions,
             get_owned_cars,
             get_inventory_cars,
             save_state
